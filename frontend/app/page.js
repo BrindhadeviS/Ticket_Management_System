@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import Sidebar from "@/components/Sidebar";
+import Header from "@/components/Header";
 import SignInView from "@/components/views/SignInView";
 import ForgotPasswordView from "@/components/views/ForgotPasswordView";
 import ChangePasswordView from "@/components/views/ChangePasswordView";
@@ -16,6 +17,8 @@ import MasterDataView from "@/components/views/MasterDataView";
 
 export default function Home() {
   const { me, view, sel, forgot, mounted, tickets, poolTickets, assignedTickets } = useApp();
+  // Controls the mobile slide-in drawer; desktop ignores this state entirely.
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   // Prevent SSR hydration mismatch
   if (!mounted) {
@@ -130,21 +133,39 @@ export default function Home() {
       className="shell flex h-screen overflow-hidden"
       style={{ backgroundColor: "var(--bg)" }}
     >
-      {/* Left Sidebar matching Mockup aside */}
-      <Sidebar />
+      {/*
+        Sidebar renders two elements internally:
+          • A static <aside hidden md:flex> for desktop — always in the flex row.
+          • A fixed <aside md:hidden> slide-in drawer + backdrop for mobile.
+        mobileOpen / setMobileOpen control the mobile drawer only.
+      */}
+      <Sidebar mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
 
-      {/* Main Content Area matching Mockup main */}
-      <main
-        className={`flex-1 min-w-0 flex flex-col overflow-x-hidden ${
-          sel || view === "new"
-            ? "lg:overflow-y-hidden overflow-y-auto p-3 sm:p-4 lg:p-4 h-full"
-            : "overflow-y-auto p-3.5 sm:p-5 lg:p-6"
-        }`}
-      >
-        <div className="w-full flex-1 flex flex-col min-h-0">
-          {renderActiveView()}
-        </div>
-      </main>
+      {/*
+        Content column: fills the remaining width on desktop (after the 240px sidebar),
+        and fills the full width on mobile (sidebar is a floating drawer, not in flow).
+      */}
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {/*
+          Mobile header with hamburger button — rendered here so it sits at the
+          top of the content column. The component itself carries "md:hidden" so
+          it is invisible on tablet / desktop without any extra logic here.
+        */}
+        <Header mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+
+        {/* Main scrollable content area */}
+        <main
+          className={`flex-1 min-w-0 flex flex-col overflow-x-hidden ${
+            sel || view === "new"
+              ? "lg:overflow-y-hidden overflow-y-auto p-3 sm:p-4 lg:p-4 h-full"
+              : "overflow-y-auto p-3.5 sm:p-5 lg:p-6"
+          }`}
+        >
+          <div className="w-full flex-1 flex flex-col min-h-0">
+            {renderActiveView()}
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

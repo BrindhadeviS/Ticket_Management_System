@@ -376,7 +376,7 @@ export default function EmployeesView() {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-6 max-w-6xl mx-auto w-full min-w-0">
       {/* Scroll anchor at the very top of the page */}
       <div id="top-banner" className="-mt-6 pt-6" />
 
@@ -513,7 +513,7 @@ export default function EmployeesView() {
 
       {/* Employees Directory Table Card (Exact Mockup Layout) */}
       <div
-        className="rounded-2xl border overflow-hidden shadow-xs w-full"
+        className="rounded-2xl border overflow-hidden shadow-xs w-full max-w-full"
         style={{
           backgroundColor: "var(--sf)",
           borderColor: "var(--bd)",
@@ -521,16 +521,16 @@ export default function EmployeesView() {
       >
         {/* Card Header & Filter Bar */}
         <div
-          className="p-4 sm:p-5 border-b flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3"
+          className="p-4 sm:p-5 border-b flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3"
           style={{ borderColor: "var(--bd)" }}
         >
           <h2 className="text-base font-bold text-black dark:text-white whitespace-nowrap">
             Employee Directory ({filteredUsers.length})
           </h2>
 
-          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+          <div className="flex flex-wrap items-center gap-2.5 w-full xl:w-auto">
             {/* Search Input */}
-            <div className="relative flex-1 sm:w-64 min-w-[200px]">
+            <div className="relative flex-1 min-w-[170px] sm:w-64">
               <input
                 type="text"
                 value={searchTerm}
@@ -555,7 +555,7 @@ export default function EmployeesView() {
                 setDeptFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-2.5 py-2 rounded-lg text-xs font-normal text-black dark:text-gray-100 border focus:outline-hidden cursor-pointer"
+              className="px-2.5 py-2 rounded-lg text-xs font-normal text-black dark:text-gray-100 border focus:outline-hidden cursor-pointer shrink-0"
               style={{
                 backgroundColor: "var(--sf)",
                 borderColor: "var(--bd)",
@@ -576,7 +576,7 @@ export default function EmployeesView() {
                 setRoleFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-2.5 py-2 rounded-lg text-xs font-normal text-black dark:text-gray-100 border focus:outline-hidden cursor-pointer"
+              className="px-2.5 py-2 rounded-lg text-xs font-normal text-black dark:text-gray-100 border focus:outline-hidden cursor-pointer shrink-0"
               style={{
                 backgroundColor: "var(--sf)",
                 borderColor: "var(--bd)",
@@ -604,35 +604,178 @@ export default function EmployeesView() {
           </div>
         ) : (
           <>
-            <div className="w-full overflow-x-auto hidden-scroll">
-              <table className="w-full min-w-[960px] table-fixed border-collapse">
+            {/* Mobile Card List (< md: e.g. 390px) */}
+            <div className="md:hidden divide-y" style={{ borderColor: "var(--bd)" }}>
+              {filteredUsers.length === 0 ? (
+                <div className="py-12 text-center" style={{ color: "var(--mu)" }}>
+                  <div className="flex flex-col items-center justify-center gap-2">
+                    <Users className="w-8 h-8 opacity-40 mx-auto" style={{ color: "var(--pu)" }} />
+                    <p className="text-sm font-semibold text-black dark:text-white">
+                      No employee records matched your filter criteria.
+                    </p>
+                    <p className="text-xs" style={{ color: "var(--mu)" }}>
+                      You can edit your search or change the department and role filters above.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                paginatedUsers.map((u, idx) => {
+                  const displayId = u.employee_id || u.id || (validPage - 1) * pageSize + idx + 1;
+                  const ticketCount = getTicketCount(u);
+
+                  return (
+                    <div key={u.id} className="p-4 space-y-3 transition-colors hover:bg-black/5 dark:hover:bg-white/5">
+                      {/* Top Header: Avatar + Name + ID + Email + Status */}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs select-none"
+                            style={{ backgroundColor: "var(--pu)" }}
+                          >
+                            {getInitials(u.name)}
+                          </div>
+                          <div className="min-w-0 leading-tight">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-sm text-black dark:text-white truncate">
+                                {u.name}
+                              </span>
+                              <span
+                                className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-sm"
+                                style={{ backgroundColor: "var(--pu2)", color: "var(--pu)" }}
+                              >
+                                #{displayId}
+                              </span>
+                            </div>
+                            <small className="block text-xs truncate mt-0.5" style={{ color: "var(--mu)" }}>
+                              {u.email}
+                            </small>
+                          </div>
+                        </div>
+
+                        <span
+                          className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-bold ${
+                            u.active
+                              ? "bg-[#e8f6ed] text-[#237a4a] dark:bg-[#1a3d2a] dark:text-[#56d38e]"
+                              : "bg-[#f0edf6] text-[#777] dark:bg-gray-800 dark:text-gray-400"
+                          }`}
+                        >
+                          {u.active ? "Active" : "Inactive"}
+                        </span>
+                      </div>
+
+                      {/* 4-Box Info Grid */}
+                      <div
+                        className="grid grid-cols-2 gap-2 text-xs p-2.5 rounded-lg border bg-black/[0.02] dark:bg-white/[0.02]"
+                        style={{ borderColor: "var(--bd)" }}
+                      >
+                        <div>
+                          <span className="text-[10px] uppercase font-bold tracking-wider block" style={{ color: "var(--mu)" }}>
+                            Role
+                          </span>
+                          <span className="font-semibold text-black dark:text-white">{u.role}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase font-bold tracking-wider block" style={{ color: "var(--mu)" }}>
+                            Department
+                          </span>
+                          <span className="font-semibold text-black dark:text-white truncate block">{u.dept || "—"}</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase font-bold tracking-wider block" style={{ color: "var(--mu)" }}>
+                            Manager
+                          </span>
+                          <span className="font-semibold text-black dark:text-white truncate block">
+                            {u.manager_name || (users.find((m) => String(m.id || m.employee_id) === String(u.manager_id))?.name) || "—"}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] uppercase font-bold tracking-wider block" style={{ color: "var(--mu)" }}>
+                            Tickets
+                          </span>
+                          <span className="font-semibold font-mono text-black dark:text-white">{ticketCount}</span>
+                        </div>
+                      </div>
+
+                      {/* Action buttons */}
+                      <div className="flex flex-wrap items-center justify-end gap-1.5 pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors"
+                          style={{
+                            borderColor: "var(--bd)",
+                            color: "var(--tx)",
+                            backgroundColor: "var(--sf)",
+                          }}
+                        >
+                          <EditIcon className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                        {String(u.id) !== String(me?.id) && String(u.employee_id || u.id) !== String(me?.employee_id || me?.id) && (
+                          <button
+                            type="button"
+                            onClick={() => handleResetPassword(u.id)}
+                            className="px-2.5 py-1.5 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors whitespace-nowrap"
+                            style={{
+                              borderColor: "var(--bd)",
+                              color: "var(--tx)",
+                              backgroundColor: "var(--sf)",
+                            }}
+                          >
+                            Reset Password
+                          </button>
+                        )}
+                        {u.role !== "Admin" && (
+                          <button
+                            type="button"
+                            onClick={() => toggleUser(u.id)}
+                            className="px-2.5 py-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap"
+                            style={{
+                              backgroundColor: u.active ? "#fff0ed" : "#237a4a",
+                              color: u.active ? "#a33c32" : "#ffffff",
+                              borderColor: u.active ? "#f0c9c2" : "#237a4a",
+                            }}
+                          >
+                            {u.active ? "Deactivate" : "Activate"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Desktop / Tablet Table (>= md: e.g. 768px, 1440px) with Controlled Horizontal Scroll */}
+            <div className="hidden md:block w-full max-w-full overflow-x-auto">
+              <table className="w-full min-w-[860px] text-left border-collapse">
                 <thead>
                   <tr
                     className="border-b bg-black/[0.02] dark:bg-white/[0.02]"
                     style={{ borderColor: "var(--bd)" }}
                   >
-                    <th className="w-[20%] py-2.5 pl-3 pr-1 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 pl-4 pr-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[180px]">
                       EMPLOYEE
                     </th>
-                    <th className="w-[4%] py-2.5 px-0.5 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[45px]">
                       ID
                     </th>
-                    <th className="w-[13%] py-2.5 px-1 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[120px]">
                       DEPARTMENT
                     </th>
-                    <th className="w-[11%] py-2.5 px-1 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[100px]">
                       ROLE
                     </th>
-                    <th className="w-[12%] py-2.5 px-1 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[120px]">
                       MANAGER
                     </th>
-                    <th className="w-[6%] py-2.5 px-1 text-center text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-center text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[65px]">
                       TICKETS
                     </th>
-                    <th className="w-[9%] py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 px-2 text-left text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[80px]">
                       STATUS
                     </th>
-                    <th className="w-[25%] py-2.5 px-3 text-center text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap">
+                    <th className="py-2.5 pl-2 pr-4 text-right text-xs font-bold uppercase tracking-wider text-black dark:text-white whitespace-nowrap min-w-[215px]">
                       ACTIONS
                     </th>
                   </tr>
@@ -671,7 +814,7 @@ export default function EmployeesView() {
                           style={{ borderColor: "var(--bd)" }}
                         >
                           {/* EMPLOYEE column: Circle Avatar + Name + Email */}
-                          <td className="py-2 pl-3 pr-1">
+                          <td className="py-2.5 pl-4 pr-2 min-w-[180px]">
                             <div className="flex items-center gap-2 min-w-0">
                               <div
                                 className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs text-white shrink-0 shadow-2xs select-none"
@@ -694,32 +837,32 @@ export default function EmployeesView() {
                           </td>
 
                           {/* ID column */}
-                          <td className="py-2 px-0.5 text-sm font-normal text-black dark:text-gray-200">
+                          <td className="py-2.5 px-2 text-sm font-normal text-black dark:text-gray-200 whitespace-nowrap min-w-[45px]">
                             {displayId}
                           </td>
 
                           {/* DEPARTMENT column */}
-                          <td className="py-2 px-1 text-sm font-normal truncate text-black dark:text-gray-200">
+                          <td className="py-2.5 px-2 text-sm font-normal truncate text-black dark:text-gray-200 whitespace-nowrap min-w-[120px]">
                             {u.dept || "—"}
                           </td>
 
                           {/* ROLE column */}
-                          <td className="py-2 px-1 text-sm font-normal truncate text-black dark:text-gray-200">
+                          <td className="py-2.5 px-2 text-sm font-normal truncate text-black dark:text-gray-200 whitespace-nowrap min-w-[100px]">
                             {u.role}
                           </td>
 
                           {/* MANAGER column */}
-                          <td className="py-2 px-1 text-sm font-normal truncate text-black dark:text-gray-200">
+                          <td className="py-2.5 px-2 text-sm font-normal truncate text-black dark:text-gray-200 whitespace-nowrap min-w-[120px]">
                             {u.manager_name || (users.find((m) => String(m.id || m.employee_id) === String(u.manager_id))?.name) || "—"}
                           </td>
 
                           {/* TICKETS column */}
-                          <td className="py-2 px-0.5 text-sm font-normal text-center text-black dark:text-gray-200">
+                          <td className="py-2.5 px-2 text-sm font-normal text-center text-black dark:text-gray-200 whitespace-nowrap min-w-[65px]">
                             {ticketCount}
                           </td>
 
                           {/* STATUS column */}
-                          <td className="py-2 px-1 text-xs">
+                          <td className="py-2.5 px-2 text-xs whitespace-nowrap min-w-[80px]">
                             <span
                               className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold ${u.active
                                 ? "bg-[#e8f6ed] text-[#237a4a] dark:bg-[#1a3d2a] dark:text-[#56d38e]"
@@ -731,13 +874,13 @@ export default function EmployeesView() {
                           </td>
 
                           {/* ACTIONS column */}
-                          <td className="py-2 pl-1 pr-3 text-center">
-                            <div className="inline-flex items-center justify-end gap-1">
+                          <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap min-w-[215px]">
+                            <div className="inline-flex items-center justify-end gap-1.5 flex-nowrap">
                               {/* Edit ✎ Icon Button */}
                               <button
                                 type="button"
                                 onClick={() => openEditModal(u)}
-                                className="p-1 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors"
+                                className="p-1.5 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors shrink-0"
                                 title="Edit employee"
                                 style={{
                                   borderColor: "var(--bd)",
@@ -753,7 +896,7 @@ export default function EmployeesView() {
                                 <button
                                   type="button"
                                   onClick={() => handleResetPassword(u.id)}
-                                  className="px-1.5 py-0.5 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors whitespace-nowrap"
+                                  className="px-2 py-1 rounded-md border text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer transition-colors whitespace-nowrap shrink-0"
                                   style={{
                                     borderColor: "var(--bd)",
                                     color: "var(--tx)",
@@ -769,7 +912,7 @@ export default function EmployeesView() {
                                 <button
                                   type="button"
                                   onClick={() => toggleUser(u.id)}
-                                  className="px-1.5 py-0.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap"
+                                  className="px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors hover:opacity-90 whitespace-nowrap shrink-0"
                                   style={{
                                     backgroundColor: u.active ? "#fff0ed" : "#237a4a",
                                     color: u.active ? "#a33c32" : "#ffffff",
@@ -791,19 +934,19 @@ export default function EmployeesView() {
 
             {/* Pagination Bar */}
             <div
-              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-xs select-none"
+              className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 px-4 py-3 border-t text-xs select-none"
               style={{
                 borderColor: "var(--bd)",
                 color: "var(--mu)",
                 backgroundColor: "var(--sf)",
               }}
             >
-              <div className="flex items-center gap-4">
-                <span>
+              <div className="flex flex-wrap items-center justify-between lg:justify-start gap-3 sm:gap-4 w-full lg:w-auto">
+                <span className="whitespace-nowrap">
                   Showing {startCount}–{endCount} of {filteredUsers.length}
                 </span>
-                <label className="flex items-center gap-1.5">
-                  <span>Rows per page</span>
+                <label className="flex items-center gap-1.5 shrink-0">
+                  <span className="whitespace-nowrap">Rows per page</span>
                   <select
                     value={pageSize}
                     onChange={(e) => {
@@ -826,7 +969,7 @@ export default function EmployeesView() {
                 </label>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex items-center justify-center lg:justify-end gap-1 flex-wrap w-full lg:w-auto">
                 <button
                   type="button"
                   disabled={validPage === 1 || filteredUsers.length === 0}
@@ -891,7 +1034,7 @@ export default function EmployeesView() {
           }}
         >
           <div
-            className="w-full max-w-lg rounded-2xl border shadow-xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150"
+            className="w-full max-w-lg rounded-2xl border shadow-xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150 overflow-y-auto max-h-[90dvh]"
             style={{
               backgroundColor: "var(--sf)",
               borderColor: "var(--bd)",
@@ -1136,7 +1279,7 @@ export default function EmployeesView() {
             }}
           >
             <div
-              className="w-full max-w-lg rounded-2xl border shadow-xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150"
+              className="w-full max-w-lg rounded-2xl border shadow-xl p-6 sm:p-7 space-y-5 animate-in zoom-in-95 duration-150 overflow-y-auto max-h-[90dvh]"
               style={{
                 backgroundColor: "var(--sf)",
                 borderColor: "var(--bd)",

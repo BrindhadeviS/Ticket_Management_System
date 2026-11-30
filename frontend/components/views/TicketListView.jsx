@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useEffect } from "react";
 import { useApp } from "@/context/AppContext";
 import { SearchIcon, ArrowLeftIcon } from "@/components/Icons";
 import EmptyState from "@/components/EmptyState";
-import { Ticket } from "lucide-react";
+import { Ticket, ChevronUp } from "lucide-react";
 
 const inputStyle = {
   backgroundColor: "var(--bg)",
@@ -58,6 +58,22 @@ export default function TicketListView({
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+  const [pageSizeOpen, setPageSizeOpen] = useState(false);
+  const dropUpRef = useRef(null);
+
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (dropUpRef.current && !dropUpRef.current.contains(event.target)) {
+        setPageSizeOpen(false);
+      }
+    }
+    if (pageSizeOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [pageSizeOpen]);
   const [selectedRowIds, setSelectedRowIds] = useState([]);
   const [filters, setFilters] = useState({
     id: "",
@@ -493,42 +509,79 @@ export default function TicketListView({
 
           {/* Pagination Bar matching Mockup .pgr */}
           <div
-            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t text-xs select-none"
+            className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 px-4 py-3 border-t text-xs select-none"
             style={{
               borderColor: "var(--ln)",
               color: "var(--mu)",
               backgroundColor: "var(--sf)",
             }}
           >
-            <div className="flex items-center gap-4">
-              <span>
+            <div className="flex flex-wrap items-center justify-between lg:justify-start gap-3 sm:gap-4 w-full lg:w-auto">
+              <span className="whitespace-nowrap">
                 Showing {startCount}–{endCount} of {filteredTickets.length}
               </span>
-              <label className="flex items-center gap-1.5">
-                <span>Rows per page</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(1);
-                  }}
-                  className="px-2 py-1 rounded-md border text-xs focus:outline-hidden cursor-pointer"
+              <div className="flex items-center gap-1.5 shrink-0 relative" ref={dropUpRef}>
+                <span className="whitespace-nowrap">Rows per page</span>
+                <button
+                  type="button"
+                  onClick={() => setPageSizeOpen((prev) => !prev)}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors hover:bg-black/5 dark:hover:bg-white/5"
                   style={{
                     backgroundColor: "var(--sf)",
                     borderColor: "var(--ln)",
                     color: "var(--tx)",
                   }}
+                  aria-haspopup="listbox"
+                  aria-expanded={pageSizeOpen}
                 >
-                  {[5, 10, 20, 25, 50, 100].map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <span>{pageSize}</span>
+                  <ChevronUp
+                    size={13}
+                    className={`transition-transform duration-200 ${
+                      pageSizeOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {pageSizeOpen && (
+                  <div
+                    className="absolute bottom-full mb-1.5 right-0 z-40 min-w-[72px] py-1 rounded-lg border shadow-lg overflow-hidden animate-in fade-in zoom-in-95 duration-100"
+                    style={{
+                      backgroundColor: "var(--sf)",
+                      borderColor: "var(--ln)",
+                    }}
+                    role="listbox"
+                  >
+                    {[5, 10, 20, 25, 50, 100].map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => {
+                          setPageSize(size);
+                          setPage(1);
+                          setPageSizeOpen(false);
+                        }}
+                        className={`w-full px-3 py-1.5 text-left text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                          pageSize === size
+                            ? "font-bold"
+                            : "hover:bg-black/5 dark:hover:bg-white/5"
+                        }`}
+                        style={{
+                          backgroundColor: pageSize === size ? "var(--pu)" : "transparent",
+                          color: pageSize === size ? "#ffffff" : "var(--tx)",
+                        }}
+                        role="option"
+                        aria-selected={pageSize === size}
+                      >
+                        <span>{size}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center justify-center lg:justify-end gap-1 flex-wrap w-full lg:w-auto">
               <button
                 type="button"
                 disabled={validPage === 1 || filteredTickets.length === 0}

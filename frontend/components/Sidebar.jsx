@@ -33,7 +33,7 @@ const NAV_ICONS = {
   work: BriefcaseBusiness,
 };
 
-export default function Sidebar() {
+export default function Sidebar({ mobileOpen, setMobileOpen }) {
   const {
     me,
     users,
@@ -71,17 +71,15 @@ export default function Sidebar() {
     setView(key);
     setSel(null);
     setEditing(false);
+    // Close the mobile drawer when the user navigates
+    setMobileOpen?.(false);
   };
 
-  return (
-    <aside
-      className="w-60 flex-none flex flex-col p-3.5 sm:p-4 border-r transition-all select-none"
-      style={{
-        backgroundColor: "var(--nav)",
-        borderColor: "rgba(255, 255, 255, 0.08)",
-        color: "var(--nm)",
-      }}
-    >
+  // ─── Shared sidebar content ───────────────────────────────────────────────
+  // Rendered inside both the desktop <aside> and the mobile drawer <aside>
+  // so there is no JSX duplication.
+  const sidebarContent = (
+    <>
       {/* Brand Logo matching Mockup .logo */}
       <div className="flex items-center gap-2.5 px-1.5 pb-4 mb-2 border-b border-white/10">
         <div
@@ -119,10 +117,11 @@ export default function Sidebar() {
               key={key}
               type="button"
               onClick={() => handleNavClick(key)}
-              className={`flex items-center justify-between w-full px-3 py-2.5 rounded-lg text-sm transition-all text-left cursor-pointer ${active
+              className={`flex items-center justify-between w-full px-3 py-2.5 rounded-lg text-sm transition-all text-left cursor-pointer ${
+                active
                   ? "bg-[#6d5bb8] text-white font-bold shadow-xs"
                   : "text-[#d8d2ec] hover:bg-white/10 hover:text-white font-medium"
-                }`}
+              }`}
             >
               <div className="flex items-center gap-2.5 min-w-0">
                 <Icon size={16} className="flex-shrink-0" />
@@ -155,16 +154,23 @@ export default function Sidebar() {
           <small className="text-xs text-white/70 block truncate">
             {me.role}
           </small>
-          {(me.manager_name || users?.find((u) => Number(u.id || u.employee_id) === Number(me.manager_id))?.name) && (
+          {(me.manager_name ||
+            users?.find(
+              (u) => Number(u.id || u.employee_id) === Number(me.manager_id)
+            )?.name) && (
             <span className="text-[9px] text-white/70 block truncate mt-0.5">
-              Reporting to: {me.manager_name || users?.find((u) => Number(u.id || u.employee_id) === Number(me.manager_id))?.name}
+              Reporting to:{" "}
+              {me.manager_name ||
+                users?.find(
+                  (u) =>
+                    Number(u.id || u.employee_id) === Number(me.manager_id)
+                )?.name}
             </span>
           )}
           <span className="text-[11px] text-white/70 block truncate mt-0.5">
             Dept: {me.department ?? "—"}
           </span>
         </div>
-
 
         <div className="flex items-center gap-1">
           <button
@@ -186,6 +192,45 @@ export default function Sidebar() {
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  const asideStyle = {
+    backgroundColor: "var(--nav)",
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    color: "var(--nm)",
+  };
+
+  return (
+    <>
+      {/* ── Desktop sidebar ── always in flow, hidden below md ─────────────── */}
+      <aside
+        className="hidden md:flex w-60 flex-none flex-col p-3.5 sm:p-4 border-r transition-all select-none"
+        style={asideStyle}
+      >
+        {sidebarContent}
+      </aside>
+
+      {/* ── Mobile backdrop ── dims the page; click closes the drawer ──────── */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden"
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* ── Mobile drawer ── slides in from the left, sits above backdrop ──── */}
+      <aside
+        id="mobile-nav-drawer"
+        className={`fixed inset-y-0 left-0 z-50 flex flex-col w-60 p-3.5 border-r select-none md:hidden
+          transition-transform duration-300 ease-in-out
+          ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        style={asideStyle}
+        aria-label="Navigation menu"
+      >
+        {sidebarContent}
+      </aside>
+    </>
   );
 }
