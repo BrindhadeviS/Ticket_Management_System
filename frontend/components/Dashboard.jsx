@@ -158,10 +158,10 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
 
         <div className="flex-1 flex items-center justify-between gap-2.5 sm:gap-3.5 px-0.5 min-h-0">
           {/* Left: Half-Circle Gauge */}
-          <div className="flex-shrink-0 flex items-center justify-center w-[140px] sm:w-[175px]">
+          <div className="flex-shrink-0 flex items-center justify-center w-[130px] sm:w-[155px]">
             <svg
               viewBox="0 0 280 126"
-              className="w-full max-w-[145px] sm:max-w-[500px] overflow-visible"
+              className="w-full max-w-[135px] sm:max-w-[155px] overflow-visible"
             >
               <path
                 d={`M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy} L ${cx + r} ${cy} A ${r} ${r} 0 0 0 ${cx - r} ${cy} Z`}
@@ -197,21 +197,21 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
             </svg>
           </div>
 
-          {/* Right: Priority Box List displayed in 2x2 order */}
-          <div className="flex-1 grid grid-cols-2 gap-5 min-w-0">
+          {/* Right: Priority Box List displayed as a clean, fully readable vertical list */}
+          <div className="flex-1 flex flex-col justify-center gap-1.5 min-w-0">
             {categories.map((item) => {
               const IconComponent = item.icon;
               return (
                 <div
                   key={item.id}
-                  className="flex items-center justify-between rounded-lg px-2 py-2 transition-colors border"
+                  className="flex items-center justify-between rounded-lg px-2 sm:px-2.5 py-1.5 transition-colors border"
                   style={{
                     backgroundColor: "var(--bg)",
                     borderColor: "var(--ln)",
                     borderLeft: `3px solid ${item.color}`,
                   }}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                     <div
                       className="flex h-4 w-4 items-center justify-center rounded-xs flex-shrink-0"
                       style={{
@@ -221,11 +221,11 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
                     >
                       <IconComponent size={10} />
                     </div>
-                    <span className="font-bold text-black dark:text-white truncate text-sm">
+                    <span className="font-bold text-black dark:text-white whitespace-nowrap text-xs sm:text-sm">
                       {item.label}
                     </span>
                   </div>
-                  <span className="font-extrabold font-mono text-black dark:text-white text-xs pl-1">
+                  <span className="font-extrabold font-mono text-black dark:text-white text-xs pl-1 shrink-0">
                     {item.count}
                   </span>
                 </div>
@@ -260,7 +260,7 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
 
       {/* Top Section: Wider Half-Circle Gauge with Count & Tickets inside the circle */}
       <div className="flex-1 flex flex-col items-center justify-center py-1 sm:py-2">
-        <svg viewBox="0 0 280 126" className="w-full max-w-[260px] sm:max-w-[290px] lg:max-w-[320px] overflow-visible">
+        <svg viewBox="0 0 280 126" className="w-full max-w-[240px] sm:max-w-[280px] lg:max-w-[300px] overflow-visible">
           {/* Base track */}
           <path
             d={`M ${cx - R} ${cy} A ${R} ${R} 0 0 1 ${cx + R} ${cy} L ${cx + r} ${cy} A ${r} ${r} 0 0 0 ${cx - r} ${cy} Z`}
@@ -326,12 +326,12 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
                   >
                     <IconComponent size={13} />
                   </div>
-                  <span className="text-xs sm:text-sm font-bold text-black dark:text-white truncate">
+                  <span className="text-xs sm:text-sm font-bold text-black dark:text-white whitespace-nowrap">
                     {item.label}
                   </span>
                 </div>
 
-                <span className="text-sm sm:text-base font-extrabold font-mono text-black dark:text-white pl-2">
+                <span className="text-sm sm:text-base font-extrabold font-mono text-black dark:text-white pl-2 shrink-0">
                   {item.count}
                 </span>
               </div>
@@ -363,12 +363,12 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
                   >
                     <IconComponent size={13} />
                   </div>
-                  <span className="text-xs sm:text-sm font-bold text-black dark:text-white truncate">
+                  <span className="text-xs sm:text-sm font-bold text-black dark:text-white whitespace-nowrap">
                     {item.label}
                   </span>
                 </div>
 
-                <span className="text-sm sm:text-base font-extrabold font-mono text-black dark:text-white pl-2">
+                <span className="text-sm sm:text-base font-extrabold font-mono text-black dark:text-white pl-2 shrink-0">
                   {item.count}
                 </span>
               </div>
@@ -405,7 +405,7 @@ function StatusDonutChart({ donutData, compact = false, className = "" }) {
         className={`flex-1 flex items-center justify-between text-2xl ${
           compact
             ? "gap-2.5 sm:gap-3.5 px-0.5 min-h-0"
-            : "flex-col sm:flex-row justify-center gap-6 py-3"
+            : "flex-col sm:flex-row justify-center gap-4 sm:gap-6 py-3"
         }`}
       >
         <div
@@ -1377,7 +1377,7 @@ export default function Dashboard({ mode = "all" }) {
           </div>
         ) : (
           /* Admin / other roles Row 2: Status | Dept | Priority */
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
             {/* Panel 1: Tickets by Status */}
             <StatusDonutChart donutData={donutData} />
 

@@ -366,10 +366,10 @@ export default function TicketDetailView() {
     <div className="flex-1 flex flex-col h-full min-h-0 space-y-2.5 overflow-hidden">
       {/* Main Header Bar: Heading as Ticket Details */}
       <div
-        className="flex items-center justify-between gap-3 pb-2 border-b shrink-0"
+        className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b shrink-0"
         style={{ borderColor: "var(--ln)" }}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -1322,7 +1322,7 @@ export default function TicketDetailView() {
         </div>
 
         {/* Right Column: Workflow History + Related Tickets */}
-        <div className="lg:col-span-4 flex flex-col h-full min-h-0 gap-3.5 overflow-hidden">
+        <div className="lg:col-span-4 flex flex-col min-h-[320px] lg:h-full lg:min-h-0 gap-3.5 overflow-hidden">
           {/* 1. Workflow History Card */}
           <div
             className="rounded-xl border shadow-xs p-3.5 sm:p-4 flex flex-col flex-1 min-h-0 overflow-hidden"

@@ -46,8 +46,9 @@ export const ROLE_NAV = {
   Approver: [
     { key: "dash", label: "Dashboard" },
     { key: "mine", label: "My Dashboard" },
+    { key: "approvals", label: "Awaiting Approval" },
     { key: "new", label: "New Ticket" },
-    { key: "notifs", label: "Notifications" }
+    { key: "notifs", label: "Notifications" },
   ],
   "Support Team": [
     { key: "dash", label: "All Tickets Dashboard" },
