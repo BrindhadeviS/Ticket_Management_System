@@ -5,6 +5,7 @@ import { useApp } from "@/context/AppContext";
 import { fetchDashboardSummary } from "@/lib/api";
 import EmptyState from "@/components/EmptyState";
 import TicketListView from "@/components/views/TicketListView";
+import AIOperationalBriefing from "@/components/AIOperationalBriefing";
 import {
   Ticket,
   Clock3,
@@ -221,7 +222,7 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
                     >
                       <IconComponent size={10} />
                     </div>
-                    
+
                     <span className="font-bold text-black dark:text-white truncate text-xs sm:text-sm">
                       {item.label}
                     </span>
@@ -385,9 +386,8 @@ function SemiCirclePriorityChart({ priorityStats, className = "", compact = fals
 function StatusDonutChart({ donutData, compact = false, className = "" }) {
   return (
     <div
-      className={`rounded-xl border shadow-xs flex flex-col justify-between ${
-        compact ? "p-3 sm:p-3.5 h-full" : "p-5 h-full"
-      } ${className}`}
+      className={`rounded-xl border shadow-xs flex flex-col justify-between ${compact ? "p-3 sm:p-3.5 h-full" : "p-5 h-full"
+        } ${className}`}
       style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
     >
       <div
@@ -403,21 +403,18 @@ function StatusDonutChart({ donutData, compact = false, className = "" }) {
       </div>
 
       <div
-        className={`flex-1 flex items-center justify-between text-2xl ${
-          compact
+        className={`flex-1 flex items-center justify-between text-2xl ${compact
             ? "gap-2.5 sm:gap-3.5 px-0.5 min-h-0"
             : "flex-col sm:flex-row justify-center gap-4 sm:gap-6 py-3"
-        }`}
+          }`}
       >
         <div
-          className={`flex-shrink-0 flex items-center justify-center ${
-            compact ? "w-[140px] sm:w-[155px]" : ""
-          }`}
+          className={`flex-shrink-0 flex items-center justify-center ${compact ? "w-[140px] sm:w-[155px]" : ""
+            }`}
         >
           <div
-            className={`relative flex ${
-              compact ? "h-[120px] w-[120px] sm:h-[130px] sm:w-[130px]" : "h-36 w-36"
-            } flex-shrink-0 items-center justify-center rounded-full shadow-xs`}
+            className={`relative flex ${compact ? "h-[120px] w-[120px] sm:h-[130px] sm:w-[130px]" : "h-36 w-36"
+              } flex-shrink-0 items-center justify-center rounded-full shadow-xs`}
             style={{
               background: donutData.total
                 ? `conic-gradient(${donutData.gradientStops})`
@@ -425,22 +422,19 @@ function StatusDonutChart({ donutData, compact = false, className = "" }) {
             }}
           >
             <div
-              className={`flex ${
-                compact ? "h-[65px] w-[65px] sm:h-[72px] sm:w-[72px]" : "h-20 w-20"
-              } flex-col items-center justify-center rounded-full shadow-inner`}
+              className={`flex ${compact ? "h-[65px] w-[65px] sm:h-[72px] sm:w-[72px]" : "h-20 w-20"
+                } flex-col items-center justify-center rounded-full shadow-inner`}
               style={{ backgroundColor: "var(--sf)" }}
             >
               <span
-                className={`${
-                  compact ? "text-lg sm:text-xl" : "text-xl"
-                } font-extrabold text-black dark:text-white leading-none`}
+                className={`${compact ? "text-lg sm:text-xl" : "text-xl"
+                  } font-extrabold text-black dark:text-white leading-none`}
               >
                 {donutData.total}
               </span>
               <span
-                className={`${
-                  compact ? "text-[8px] sm:text-[9px]" : "text-xs"
-                } font-bold text-gray-500 mt-0.5`}
+                className={`${compact ? "text-[8px] sm:text-[9px]" : "text-xs"
+                  } font-bold text-gray-500 mt-0.5`}
               >
                 Tickets
               </span>
@@ -449,9 +443,8 @@ function StatusDonutChart({ donutData, compact = false, className = "" }) {
         </div>
 
         <div
-          className={`flex-1 ${
-            compact ? "min-w-[120px] space-y-1" : "min-w-[140px] space-y-2"
-          } text-sm`}
+          className={`flex-1 ${compact ? "min-w-[120px] space-y-1" : "min-w-[140px] space-y-2"
+            } text-sm`}
         >
           {donutData.counts.map((item) => (
             <div key={item.label} className="flex items-center justify-between gap-1.5">
@@ -1094,8 +1087,8 @@ export default function Dashboard({ mode = "all" }) {
           isScopeMy
             ? `Showing tickets raised by you under "${activeKpi.label}".`
             : role === "Approver"
-            ? `Showing tickets assigned to you under "${activeKpi.label}".`
-            : `Showing all organizational tickets under "${activeKpi.label}".`
+              ? `Showing tickets assigned to you under "${activeKpi.label}".`
+              : `Showing all organizational tickets under "${activeKpi.label}".`
         }
         tickets={activeKpi.tickets}
         emptyMessage={`No tickets found for "${activeKpi.label}".`}
@@ -1119,15 +1112,21 @@ export default function Dashboard({ mode = "all" }) {
         </div>
       </div>
 
+      {/* Asynchronous AI Operational Briefing */}
+      <AIOperationalBriefing
+        key={isMyMode ? "my" : "default"}
+        allTickets={allTickets}
+        scope={isMyMode ? "my" : "default"}
+      />
+
       {/* Dynamic KPI Wave Cards Grid (6-column, 5-column, or 4-column responsive) */}
       <section
-        className={`grid grid-cols-1 sm:grid-cols-2 ${
-          kpis.length === 6
+        className={`grid grid-cols-1 sm:grid-cols-2 ${kpis.length === 6
             ? "md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3"
             : kpis.length === 5
-            ? "md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5"
-            : "lg:grid-cols-4 gap-4"
-        }`}
+              ? "md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-3.5"
+              : "lg:grid-cols-4 gap-4"
+          }`}
       >
         {kpis.map((kpi, index) => (
           <div
@@ -1142,13 +1141,12 @@ export default function Dashboard({ mode = "all" }) {
               }
             }}
             title={`Click to view ${kpi.label} (${kpi.value})`}
-            className={`group relative flex flex-col justify-between rounded-xl border ${
-              kpis.length === 6
+            className={`group relative flex flex-col justify-between rounded-xl border ${kpis.length === 6
                 ? "p-3 sm:p-3.5 min-h-[110px]"
                 : kpis.length === 5
-                ? "p-3.5 sm:p-4 min-h-[114px]"
-                : "p-4 sm:p-5 min-h-[120px]"
-            } shadow-xs transition-all duration-200 overflow-hidden cursor-pointer hover:-translate-y-1 hover:shadow-lg hover:border-indigo-400 dark:hover:border-indigo-500 select-none`}
+                  ? "p-3.5 sm:p-4 min-h-[114px]"
+                  : "p-4 sm:p-5 min-h-[120px]"
+              } shadow-xs transition-all duration-200 overflow-hidden cursor-pointer hover:-translate-y-1 hover:shadow-lg hover:border-indigo-400 dark:hover:border-indigo-500 select-none`}
             style={{
               backgroundColor: "var(--sf)",
               borderColor: "var(--ln)",
@@ -1181,9 +1179,8 @@ export default function Dashboard({ mode = "all" }) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch ">
         {/* Table Panel matching Mockup */}
         <div
-          className={`lg:col-span-7 rounded-xl border shadow-xs overflow-hidden flex flex-col ${
-            isSupportAllTickets ? "h-[450px]" : isScopeMy ? "min-h-[380px] lg:min-h-[322px]" : "h-[350px]"
-          }`}
+          className={`lg:col-span-7 rounded-xl border shadow-xs overflow-hidden flex flex-col ${isSupportAllTickets ? "h-[450px]" : isScopeMy ? "min-h-[380px] lg:min-h-[322px]" : "h-[350px]"
+            }`}
           style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
         >
           <div className="flex items-center justify-between border-b px-4 py-2.5" style={{ borderColor: "var(--ln)" }}>
@@ -1191,10 +1188,10 @@ export default function Dashboard({ mode = "all" }) {
               {isScopeMy
                 ? "My Tickets"
                 : role === "Approver"
-                ? "Recent Tickets"
-                : role === "Support Team"
-                ? "Ticket Pool · Open Tickets"
-                : "Needs Attention · High & Critical"}
+                  ? "Recent Tickets"
+                  : role === "Support Team"
+                    ? "Ticket Pool · Open Tickets"
+                    : "Needs Attention · High & Critical"}
               {" (" + tableTickets.length + ")"}
             </h2>
 
@@ -1220,9 +1217,14 @@ export default function Dashboard({ mode = "all" }) {
               />
             </div>
           ) : (
-            <div className={`overflow-y-auto overflow-x-auto hidden-scroll flex-1 min-h-0 ${
-              isSupportAllTickets ? "min-h-0" : isMyMode ? "max-h-[320px] lg:max-h-[350px]" : ""
-            }`}>
+            <div className={`overflow-y-auto overflow-x-auto hidden-scroll flex-1 min-h-0 ${isSupportAllTickets
+                ? "min-h-0"
+                : isMyMode
+                  ? "max-h-[320px] lg:max-h-[350px]"
+                  : isScopeMy
+                    ? "max-h-[350px]"
+                    : ""
+              }`}>
               <table className="w-full text-left text-xs border-collapse">
                 <thead className="sticky top-0 z-10" style={{ backgroundColor: "var(--sf)" }}>
                   <tr className="border-b bg-[#f8f6fd] dark:bg-white/[0.04]" style={{ borderColor: "var(--ln)" }}>
@@ -1244,9 +1246,8 @@ export default function Dashboard({ mode = "all" }) {
                     <tr
                       key={t.id}
                       onClick={() => setSel(t.id)}
-                      className={`border-b transition-colors cursor-pointer hover:bg-[#fbfaff] dark:hover:bg-white/5 ${
-                        isSupportAllTickets ? "h-[36px]" : "h-[42px]"
-                      }`}
+                      className={`border-b transition-colors cursor-pointer hover:bg-[#fbfaff] dark:hover:bg-white/5 ${isSupportAllTickets ? "h-[36px]" : "h-[42px]"
+                        }`}
                       style={{ borderColor: "var(--ln)" }}
                     >
                       <td className="px-3.5 py-1.5 font-mono font-bold" style={{ color: "var(--pu)" }}>

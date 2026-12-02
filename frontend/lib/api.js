@@ -1,4 +1,5 @@
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+export const AI_API_BASE = process.env.NEXT_PUBLIC_AI_API_URL || "http://localhost:8001";
 export const ASSET_BASE = API_BASE.replace(/\/api$/, "");
 
 export async function loginToBackend(email, password) {
@@ -577,5 +578,23 @@ export async function fetchDepartmentsFromBackend() {
   } catch (err) {
     console.error("Failed to fetch departments:", err);
     return [];
+  }
+}
+
+export async function fetchAIBriefing(scope = "default") {
+  try {
+    const query = scope === "my" ? "?scope=my" : "";
+    const res = await fetch(`${AI_API_BASE}/v1/briefing${query}`, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!res.ok) {
+      throw new Error(`HTTP error ${res.status}`);
+    }
+    return await res.json();
+  } catch (err) {
+    console.warn("AI briefing fetch failed:", err.message);
+    return null;
   }
 }

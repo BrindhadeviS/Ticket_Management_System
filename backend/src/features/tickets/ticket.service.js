@@ -2,7 +2,11 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import pool from "../../config/db.js";
-import { notify, idsByRole, supportIdsForCategory } from "../../utils/notify.js";
+import {
+  notify,
+  idsByRole,
+  supportIdsForCategory,
+} from "../../utils/notify.js";
 
 const backendRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -44,7 +48,10 @@ export const getAllTickets = async (role, employeeId, options = {}) => {
     // Fetch support member's department
     let supportDept = null;
     try {
-      const empRes = await pool.query(`SELECT department FROM employees WHERE employee_id = $1`, [employeeId]);
+      const empRes = await pool.query(
+        `SELECT department FROM employees WHERE employee_id = $1`,
+        [employeeId],
+      );
       supportDept = empRes.rows[0]?.department || null;
     } catch (_) {}
 
@@ -134,7 +141,10 @@ export const getTicketPool = async (employeeId = null) => {
   let supportDept = null;
   if (employeeId) {
     try {
-      const empRes = await pool.query(`SELECT department, role FROM employees WHERE employee_id = $1`, [employeeId]);
+      const empRes = await pool.query(
+        `SELECT department, role FROM employees WHERE employee_id = $1`,
+        [employeeId],
+      );
       if (empRes.rows[0]?.role === "Support Team") {
         supportDept = empRes.rows[0]?.department || null;
       }
@@ -190,7 +200,9 @@ export const createTicket = async (ticketData, file = null, user = null) => {
   // If an ID is provided, verify it does not already exist in the database
   if (id) {
     try {
-      const checkRes = await pool.query(`SELECT 1 FROM tickets WHERE id = $1`, [id]);
+      const checkRes = await pool.query(`SELECT 1 FROM tickets WHERE id = $1`, [
+        id,
+      ]);
       if (checkRes.rows.length > 0) {
         id = null; // Collision with existing ticket, auto-generate fresh unique ID
       }
@@ -219,7 +231,9 @@ export const createTicket = async (ticketData, file = null, user = null) => {
       } catch (_) {}
     } catch {
       try {
-        const nextRes = await pool.query(`SELECT nextval('ticket_seq') AS next_id`);
+        const nextRes = await pool.query(
+          `SELECT nextval('ticket_seq') AS next_id`,
+        );
         id = `TKT-${nextRes.rows[0].next_id}`;
       } catch {
         id = `TKT-${Date.now()}`;
@@ -227,29 +241,36 @@ export const createTicket = async (ticketData, file = null, user = null) => {
     }
   }
 
-  const rawBy = ticketData.created_by || ticketData.by || user?.employeeId || null;
-  const createdBy = rawBy && !Number.isNaN(Number(rawBy)) ? Number(rawBy) : (user?.employeeId || null);
+  // Always use the authenticated user's employee ID
+  const createdBy = Number(user?.employeeId);
 
-  let creatorRole = user?.role || null;
-  let creatorName = ticketData.created_by_name || ticketData.byName || user?.name || null;
-  let creatorEmail = ticketData.created_by_email || ticketData.byEmail || user?.email || null;
-
-  if (createdBy && (!creatorName || !creatorEmail || !creatorRole)) {
-    const creatorResult = await pool.query(
-      `SELECT name, email, role FROM employees WHERE employee_id = $1`,
-      [createdBy]
-    );
-    if (creatorResult.rows[0]) {
-      creatorName = creatorName || creatorResult.rows[0].name;
-      creatorEmail = creatorEmail || creatorResult.rows[0].email;
-      creatorRole = creatorRole || creatorResult.rows[0].role;
-    }
+  if (!Number.isInteger(createdBy) || createdBy <= 0) {
+    throw new WorkflowError(401, "Invalid authenticated employee");
   }
 
-  // Admin / Approver / Support Team created tickets skip approval and go directly to Support Team pool as "Open"
+  // Fetch authoritative creator details and role from the database
+  const creatorResult = await pool.query(
+    `SELECT employee_id, name, email, role
+     FROM employees
+     WHERE employee_id = $1`,
+    [createdBy],
+  );
+
+  if (creatorResult.rows.length === 0) {
+    throw new WorkflowError(401, "Authenticated employee not found");
+  }
+
+  const creator = creatorResult.rows[0];
+
+  const creatorRole = creator.role;
+  const creatorName = creator.name;
+  const creatorEmail = creator.email;
+
+  // Determine direct ticket creation using the database role
   const isDirect = ["Admin", "Approver", "Support Team"].includes(creatorRole);
-  const defaultStatus = isDirect ? "Open" : "Pending Approval";
-  const status = ticketData.status || defaultStatus;
+
+  // Enforce initial status based on authenticated creator role
+  const status = isDirect ? "Open" : "Pending Approval";
 
   const title = String(ticketData.title || "").trim();
   const desc = String(ticketData.description || ticketData.desc || "").trim();
@@ -271,10 +292,9 @@ export const createTicket = async (ticketData, file = null, user = null) => {
     ticketDate = rawDate.toISOString().slice(0, 10);
   }
 
-  const rawApproverId = ticketData.approver_id || ticketData.approver;
-  let approverId = rawApproverId && !Number.isNaN(Number(rawApproverId)) ? Number(rawApproverId) : null;
-  let approverName = ticketData.approver_name || ticketData.approverName || null;
-  const approverReason = ticketData.approver_reason || ticketData.reason || "";
+  let approverId = null;
+  let approverName = null;
+  const approverReason = "";
 
   // Always resolve the creator's current manager directly from the database for non-direct tickets
   if (!isDirect && createdBy) {
@@ -284,7 +304,7 @@ export const createTicket = async (ticketData, file = null, user = null) => {
          FROM employees e
          LEFT JOIN employees m ON m.employee_id = e.manager_id
          WHERE e.employee_id = $1`,
-        [createdBy]
+        [createdBy],
       );
       if (mgrResult.rows.length > 0 && mgrResult.rows[0].manager_id) {
         approverId = mgrResult.rows[0].manager_id;
@@ -296,7 +316,10 @@ export const createTicket = async (ticketData, file = null, user = null) => {
   }
 
   const rawAssigneeId = ticketData.assignee_id || ticketData.assignee;
-  const assigneeId = rawAssigneeId && !Number.isNaN(Number(rawAssigneeId)) ? Number(rawAssigneeId) : null;
+  const assigneeId =
+    rawAssigneeId && !Number.isNaN(Number(rawAssigneeId))
+      ? Number(rawAssigneeId)
+      : null;
   const resolution = ticketData.resolution || "";
 
   const stamp = () =>
@@ -308,30 +331,31 @@ export const createTicket = async (ticketData, file = null, user = null) => {
       hour12: false,
       timeZone: "Asia/Kolkata",
     });
-
-  let history = Array.isArray(ticketData.history) && ticketData.history.length > 0
-    ? ticketData.history
-    : [
-        {
-          by: createdBy,
-          byName: creatorName,
-          from: "—",
-          to: status,
-          note: isDirect ? "Sent directly to Support Team" : "Ticket created",
-          t: stamp(),
-        },
-      ];
+  const history = [
+    {
+      action: isDirect ? "create_direct" : "create_pending",
+      by: createdBy,
+      byName: creatorName,
+      from: "—",
+      to: status,
+      note: isDirect ? "Sent directly to Support Team" : "Ticket created",
+      iso_at: new Date().toISOString(),
+      t: stamp(),
+    },
+  ];
 
   const query = `
     INSERT INTO tickets (
       id, title, description, category, sub_category, item, clarification,
       priority, status, created_by, created_by_name, created_by_email,
       ticket_date, approver_id, approver_name, approver_reason,
-      assignee_id, assignee_name, resolution, history
+      assignee_id, assignee_name, resolution, history,
+      is_direct, is_direct_approximate, stage_entered_at, is_stage_time_approximate
     )
     VALUES (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-      $11, $12, $13, $14, $15, $16, $17, $18, $19, $20
+      $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+      $21, $22, $23, $24
     )
     RETURNING * `;
 
@@ -350,12 +374,16 @@ export const createTicket = async (ticketData, file = null, user = null) => {
     creatorEmail,
     ticketDate,
     approverId,
-    ticketData.approver_name || null,
+    approverName,
     approverReason,
     assigneeId,
     ticketData.assignee_name || null,
     resolution,
     JSON.stringify(history),
+    isDirect,
+    false,
+    new Date(),
+    false,
   ];
 
   const client = await pool.connect();
@@ -403,14 +431,19 @@ export const createTicket = async (ticketData, file = null, user = null) => {
     // Persist notification in DB for approvers or support team
     try {
       if (status === "Pending Approval") {
-        const targetApprovers = approverId ? [Number(approverId)] : await idsByRole("Approver");
+        const targetApprovers = approverId
+          ? [Number(approverId)]
+          : await idsByRole("Approver");
         await notify(targetApprovers, {
           ticketId: id,
           title: `Approval pending · ${id}`,
           message: `${title} (${creatorName})`,
         });
       } else if (status === "Open") {
-        const supportTeam = await supportIdsForCategory(cat || createdTicket.category, createdBy);
+        const supportTeam = await supportIdsForCategory(
+          cat || createdTicket.category,
+          createdBy,
+        );
         await notify(supportTeam, {
           ticketId: id,
           title: `New ticket in pool · ${id}`,
@@ -418,7 +451,10 @@ export const createTicket = async (ticketData, file = null, user = null) => {
         });
       }
     } catch (notifErr) {
-      console.error("Failed to send initial ticket notification:", notifErr.message);
+      console.error(
+        "Failed to send initial ticket notification:",
+        notifErr.message,
+      );
     }
 
     return createdTicket;
@@ -444,7 +480,7 @@ export const getTicketById = async (id) => {
     LEFT JOIN ticket_attachments a
       ON a.ticket_id = t.id
     WHERE t.id = $1`,
-    [id]
+    [id],
   );
 
   const ticket = result.rows[0];
@@ -453,7 +489,7 @@ export const getTicketById = async (id) => {
   try {
     const clarRes = await pool.query(
       `SELECT * FROM ticket_clarifications WHERE ticket_id = $1 ORDER BY asked_at ASC`,
-      [id]
+      [id],
     );
     ticket.clarifications = clarRes.rows;
   } catch (_) {
@@ -463,7 +499,12 @@ export const getTicketById = async (id) => {
   return ticket;
 };
 
-export const updateTicket = async (id, updates, file = null, removeAttachment = false) => {
+export const updateTicket = async (
+  id,
+  updates,
+  file = null,
+  removeAttachment = false,
+) => {
   const current = await getTicketById(id);
   if (!current) return null;
 
@@ -496,21 +537,33 @@ export const updateTicket = async (id, updates, file = null, removeAttachment = 
   const resolution =
     updates.resolution !== undefined ? updates.resolution : current.resolution;
   const clarification =
-    updates.clarification !== undefined ? updates.clarification : current.clarification;
+    updates.clarification !== undefined
+      ? updates.clarification
+      : current.clarification;
   const history =
     updates.history !== undefined ? updates.history : current.history;
 
   const approverResult = approverId
-    ? await pool.query(`SELECT name FROM employees WHERE employee_id = $1`, [approverId])
+    ? await pool.query(`SELECT name FROM employees WHERE employee_id = $1`, [
+        approverId,
+      ])
     : { rows: [] };
   const assigneeResult = assigneeId
-    ? await pool.query(`SELECT name FROM employees WHERE employee_id = $1`, [assigneeId])
+    ? await pool.query(`SELECT name FROM employees WHERE employee_id = $1`, [
+        assigneeId,
+      ])
     : { rows: [] };
 
   const approverName =
-    updates.approver_name || approverResult.rows[0]?.name || current.approver_name || null;
+    updates.approver_name ||
+    approverResult.rows[0]?.name ||
+    current.approver_name ||
+    null;
   const assigneeName =
-    updates.assignee_name || assigneeResult.rows[0]?.name || current.assignee_name || null;
+    updates.assignee_name ||
+    assigneeResult.rows[0]?.name ||
+    current.assignee_name ||
+    null;
 
   const query = `
     UPDATE tickets
@@ -564,7 +617,14 @@ export const updateTicket = async (id, updates, file = null, removeAttachment = 
       `INSERT INTO ticket_attachments
          (ticket_id, original_name, stored_name, file_path, mime_type, file_size)
        VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, file.originalname, file.filename, `uploads/tickets/${file.filename}`, file.mimetype, file.size],
+      [
+        id,
+        file.originalname,
+        file.filename,
+        `uploads/tickets/${file.filename}`,
+        file.mimetype,
+        file.size,
+      ],
     );
   }
 

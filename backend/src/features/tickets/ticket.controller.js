@@ -7,11 +7,15 @@ export const getAllTickets = async (req, res, next) => {
     const ticketsData = await ticketService.getAllTickets(
       req.user.role,
       req.user.employeeId,
-      { page, limit }
+      { page, limit },
     );
-   
 
-    if (page && limit && typeof ticketsData === "object" && !Array.isArray(ticketsData)) {
+    if (
+      page &&
+      limit &&
+      typeof ticketsData === "object" &&
+      !Array.isArray(ticketsData)
+    ) {
       return res.status(200).json({
         success: true,
         data: ticketsData.tickets,
@@ -78,12 +82,21 @@ export const createTicket = async (req, res, next) => {
         ? JSON.parse(req.body.ticket)
         : req.body.ticket || req.body;
 
-    // Ensure the ticket creator ID matches the authenticated user if not set
-    if (!ticketData.created_by && !ticketData.by && req.user?.employeeId) {
-      ticketData.created_by = req.user.employeeId;
+    // Always use the authenticated user's employee ID
+    if (!req.user?.employeeId) {
+      return res.status(401).json({
+        success: false,
+        message: "Authenticated employee information is missing",
+      });
     }
 
-    const ticket = await ticketService.createTicket(ticketData, req.file, req.user);
+    ticketData.created_by = req.user.employeeId;
+
+    const ticket = await ticketService.createTicket(
+      ticketData,
+      req.file,
+      req.user,
+    );
 
     // Send email notification safely in background without blocking response
     if (process.env.SMTP_USER) {
@@ -94,9 +107,9 @@ export const createTicket = async (req, res, next) => {
         <ul>
           <li><strong>ID:</strong> ${ticket.id}</li>
           <li><strong>Title:</strong> ${ticket.title}</li>
-          <li><strong>Created by:</strong> ${ticket.created_by_name || ticketData.createdBy || 'N/A'}</li>
+          <li><strong>Created by:</strong> ${ticket.created_by_name || ticketData.createdBy || "N/A"}</li>
         </ul>
-        <p>View it at <a href="${process.env.FRONTEND_URL || 'http://localhost:3000'}">the portal</a>.</p>
+        <p>View it at <a href="${process.env.FRONTEND_URL || "http://localhost:3000"}">the portal</a>.</p>
       `;
       sendMail({
         to: process.env.SMTP_USER,
@@ -132,7 +145,12 @@ export const updateTicket = async (req, res, next) => {
       updates.removeAttachment === "true" ||
       updates.removeAttachment === true;
 
-    const ticket = await ticketService.updateTicket(id, updates, req.file, removeAttachment);
+    const ticket = await ticketService.updateTicket(
+      id,
+      updates,
+      req.file,
+      removeAttachment,
+    );
     if (!ticket) {
       return res
         .status(404)

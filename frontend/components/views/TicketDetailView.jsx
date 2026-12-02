@@ -299,7 +299,7 @@ export default function TicketDetailView() {
       e.target.value = "";
       return;
     }
-    
+
     if (file.size > 5 * 1024 * 1024) {
       setEditFileError("File must be 5 MB or smaller");
       e.target.value = "";
@@ -361,6 +361,9 @@ export default function TicketDetailView() {
     .filter(Boolean);
 
   const uniqueCrumbs = [...new Set(categoriesList)];
+
+
+  console.log("ticket:", ticket, "me:", me);
 
   return (
     <div className="flex-1 flex flex-col h-full min-h-0 space-y-2.5 overflow-hidden">
@@ -790,8 +793,8 @@ export default function TicketDetailView() {
               const historyList = Array.isArray(currentTicket.history)
                 ? currentTicket.history
                 : typeof currentTicket.history === "string"
-                ? JSON.parse(currentTicket.history || "[]")
-                : [];
+                  ? JSON.parse(currentTicket.history || "[]")
+                  : [];
 
               // Check for approval entry and note
               const approveEntry = [...historyList].reverse().find((h) => {
@@ -919,7 +922,7 @@ export default function TicketDetailView() {
                 fullTicket?.clarifications && fullTicket.clarifications.length > 0
                   ? fullTicket.clarifications
                   : ticket.clarification
-                  ? [
+                    ? [
                       {
                         id: "legacy",
                         question: ticket.clarification,
@@ -930,7 +933,7 @@ export default function TicketDetailView() {
                         answered_by_name: isOwner ? "You" : "Owner",
                       },
                     ]
-                  : [];
+                    : [];
 
               if (list.length === 0) return null;
 
@@ -1074,139 +1077,143 @@ export default function TicketDetailView() {
 
             {/* 2. Approver Decision Action Card (Approver only on tickets assigned to them, only when Pending Approval) */}
             {isApprover && !isOwner && !isAdmin && ticket.status === "Pending Approval" && (Number(ticket.approver_id || ticket.approver) === Number(me?.employee_id || me?.id)) && (
-                <div
-                  className="rounded-xl border shadow-xs p-5 space-y-3 mt-4"
-                  style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
-                >
-                  <h3 className="text-sm font-bold text-black dark:text-white">
-                    Approver Decision
-                  </h3>
-                  <div>
-                    <textarea
-                      rows={2}
-                      value={decisionReason}
-                      onChange={(e) => {
-                        setDecisionReason(e.target.value);
-                        if (decisionError) setDecisionError("");
-                      }}
-                      placeholder="Add a comment. Required for Clarification and Reject."
-                      className="w-full px-3.5 py-2.5 rounded-lg text-sm font-normal text-black dark:text-gray-100 border focus:outline-hidden transition-colors"
-                      style={{
-                        backgroundColor: "var(--sf)",
-                        borderColor: "var(--ln)",
-                      }}
-                    />
-                    {decisionError && (
-                      <p className="text-xs text-red-500 dark:text-red-400 font-medium mt-1">
-                        {decisionError}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      disabled={Boolean(actionLoading)}
-                      onClick={async () => {
-                        if (!decisionReason.trim() || decisionReason.trim().length < 5) {
-                          setDecisionError("Please enter the clarification note (at least 5 characters).");
-                          return;
-                        }
-                        setDecisionError("");
-                        setActionLoading("clarification");
-                        try {
-                          await requestClarification(ticket.id, decisionReason);
-                          setDecisionReason("");
-                        } finally {
-                          setActionLoading("");
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg font-bold text-xs text-[#7b3996] bg-[#f4eafa] border border-[#e1ccee] hover:bg-[#ebdcf5] cursor-pointer disabled:opacity-50"
-                    >
-                      {actionLoading === "clarification" ? "Submitting..." : "Clarification"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(actionLoading)}
-                      onClick={async () => {
-                        const err = validateComment(decisionReason, "approve this ticket");
-                        if (err) {
-                          setDecisionError(err);
-                          return;
-                        }
-                        setDecisionError("");
-                        setActionLoading("approve");
-                        try {
-                          await decide(ticket.id, true, decisionReason); // true = approve
-                          setDecisionReason("");
-                        } finally {
-                          setActionLoading("");
-                        }
-                      }}
-                      className="px-4 py-1.5 rounded-lg font-bold text-xs text-white bg-[#237a4a] hover:bg-[#1f6d34] cursor-pointer shadow-xs disabled:opacity-50"
-                    >
-                      {actionLoading === "approve" ? "Approving..." : "Approve"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={Boolean(actionLoading)}
-                      onClick={async () => {
-                        if (!decisionReason.trim() || decisionReason.trim().length < 5) {
-                          setDecisionError("Please enter a reason (at least 5 characters) to reject.");
-                          return;
-                        }
-                        setDecisionError("");
-                        setActionLoading("reject");
-                        try {
-                          await decide(ticket.id, false, decisionReason);
-                          setDecisionReason("");
-                        } finally {
-                          setActionLoading("");
-                        }
-                      }}
-                      className="px-3.5 py-1.5 rounded-lg font-bold text-xs text-[#a33c32] bg-[#fff0ed] border border-[#f0c9c2] hover:bg-[#fde2dd] cursor-pointer disabled:opacity-50"
-                    >
-                      {actionLoading === "reject" ? "Rejecting..." : "Reject"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            {/* 3. Support Team Claim Action Card (Unassigned Pool Tickets) */}
-            {isSupport && ticket.status === "Open" && !ticket.assignee && (
               <div
                 className="rounded-xl border shadow-xs p-5 space-y-3 mt-4"
                 style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
               >
                 <h3 className="text-sm font-bold text-black dark:text-white">
-                  Ticket Pool Action
+                  Approver Decision
                 </h3>
-                <p className="text-xs" style={{ color: "var(--mu)" }}>
-                  This ticket is unassigned. Take ownership to begin working on it.
-                </p>
-                <div className="flex items-center justify-end gap-2 pt-1">
+                <div>
+                  <textarea
+                    rows={2}
+                    value={decisionReason}
+                    onChange={(e) => {
+                      setDecisionReason(e.target.value);
+                      if (decisionError) setDecisionError("");
+                    }}
+                    placeholder="Add a comment. Required for Clarification and Reject."
+                    className="w-full px-3.5 py-2.5 rounded-lg text-sm font-normal text-black dark:text-gray-100 border focus:outline-hidden transition-colors"
+                    style={{
+                      backgroundColor: "var(--sf)",
+                      borderColor: "var(--ln)",
+                    }}
+                  />
+                  {decisionError && (
+                    <p className="text-xs text-red-500 dark:text-red-400 font-medium mt-1">
+                      {decisionError}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
                     disabled={Boolean(actionLoading)}
                     onClick={async () => {
-                      setActionLoading("take");
+                      if (!decisionReason.trim() || decisionReason.trim().length < 5) {
+                        setDecisionError("Please enter the clarification note (at least 5 characters).");
+                        return;
+                      }
+                      setDecisionError("");
+                      setActionLoading("clarification");
                       try {
-                        await takeTicket(ticket.id);
+                        await requestClarification(ticket.id, decisionReason);
+                        setDecisionReason("");
                       } finally {
                         setActionLoading("");
                       }
                     }}
-                    className="px-4 py-1.5 rounded-lg font-bold text-xs text-white cursor-pointer shadow-xs hover:opacity-90 disabled:opacity-50"
-                    style={{ backgroundColor: "var(--pu)" }}
+                    className="px-3.5 py-1.5 rounded-lg font-bold text-xs text-[#7b3996] bg-[#f4eafa] border border-[#e1ccee] hover:bg-[#ebdcf5] cursor-pointer disabled:opacity-50"
                   >
-                    {actionLoading === "take" ? "Taking..." : "Take Ticket"}
+                    {actionLoading === "clarification" ? "Submitting..." : "Clarification"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(actionLoading)}
+                    onClick={async () => {
+                      const err = validateComment(decisionReason, "approve this ticket");
+                      if (err) {
+                        setDecisionError(err);
+                        return;
+                      }
+                      setDecisionError("");
+                      setActionLoading("approve");
+                      try {
+                        await decide(ticket.id, true, decisionReason); // true = approve
+                        setDecisionReason("");
+                      } finally {
+                        setActionLoading("");
+                      }
+                    }}
+                    className="px-4 py-1.5 rounded-lg font-bold text-xs text-white bg-[#237a4a] hover:bg-[#1f6d34] cursor-pointer shadow-xs disabled:opacity-50"
+                  >
+                    {actionLoading === "approve" ? "Approving..." : "Approve"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(actionLoading)}
+                    onClick={async () => {
+                      if (!decisionReason.trim() || decisionReason.trim().length < 5) {
+                        setDecisionError("Please enter a reason (at least 5 characters) to reject.");
+                        return;
+                      }
+                      setDecisionError("");
+                      setActionLoading("reject");
+                      try {
+                        await decide(ticket.id, false, decisionReason);
+                        setDecisionReason("");
+                      } finally {
+                        setActionLoading("");
+                      }
+                    }}
+                    className="px-3.5 py-1.5 rounded-lg font-bold text-xs text-[#a33c32] bg-[#fff0ed] border border-[#f0c9c2] hover:bg-[#fde2dd] cursor-pointer disabled:opacity-50"
+                  >
+                    {actionLoading === "reject" ? "Rejecting..." : "Reject"}
                   </button>
                 </div>
               </div>
             )}
 
+            {/* 3. Support Team Claim Action Card (Unassigned Pool Tickets) */}
+            {isSupport &&
+              ticket.status === "Open" &&
+              !ticket.assignee &&
+              Number(ticket.by) !== Number(me?.employee_id ?? me?.id) &&
+              (ticket.cat === "Others" || ticket.cat === me?.department) && (
+                <div
+                  className="rounded-xl border shadow-xs p-5 space-y-3 mt-4"
+                  style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
+                >
+                  <h3 className="text-sm font-bold text-black dark:text-white">
+                    Ticket Pool Action
+                  </h3>
+                  <p className="text-xs" style={{ color: "var(--mu)" }}>
+                    This ticket is unassigned. Take ownership to begin working on it.
+                  </p>
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={Boolean(actionLoading)}
+                      onClick={async () => {
+                        setActionLoading("take");
+                        try {
+                          await takeTicket(ticket.id);
+                        } finally {
+                          setActionLoading("");
+                        }
+                      }}
+                      className="px-4 py-1.5 rounded-lg font-bold text-xs text-white cursor-pointer shadow-xs hover:opacity-90 disabled:opacity-50"
+                      style={{ backgroundColor: "var(--pu)" }}
+                    >
+                      {actionLoading === "take" ? "Taking..." : "Take Ticket"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
             {/* 4. Support Team Work Action Card (In Progress / Assigned Tickets, only when not awaiting clarification) */}
             {isSupport &&
-              (Number(ticket.assignee) === Number(me?.employee_id || me?.id) || !ticket.assignee) &&
+              Number(ticket.assignee) === Number(me?.employee_id || me?.id) &&
               (ticket.status === "In Progress" || ticket.status === "Pending") && (
                 <div
                   className="rounded-xl border shadow-xs p-5 space-y-3 mt-1"

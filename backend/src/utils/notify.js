@@ -24,7 +24,10 @@ export const idsByRoleAndDept = async (role, dept, exceptId = null) => {
 };
 
 // Ids of active Support Team members matching a ticket's category department mapping.
-export const supportIdsForCategory = async (categoryOrTicket, exceptId = null) => {
+export const supportIdsForCategory = async (
+  categoryOrTicket,
+  exceptId = null,
+) => {
   const rawCat =
     categoryOrTicket && typeof categoryOrTicket === "object"
       ? categoryOrTicket.category || categoryOrTicket.cat
@@ -49,9 +52,8 @@ export const supportIdsForCategory = async (categoryOrTicket, exceptId = null) =
 
     const mappedDepts = mappingRows.map((r) => r.department).filter(Boolean);
 
-    // If no mapping configured, fallback to all Support Team
     if (mappedDepts.length === 0) {
-      return idsByRole("Support Team", exceptId);
+      return [];
     }
 
     // Find Support Team members in mapped departments (case-insensitive)
@@ -69,13 +71,15 @@ export const supportIdsForCategory = async (categoryOrTicket, exceptId = null) =
 
     // If no active support employees in mapped departments, fallback to all Support Team
     if (rows.length === 0) {
-      return idsByRole("Support Team", exceptId);
+      return [];
     }
-
     return rows.map((r) => r.employee_id);
   } catch (err) {
-    console.error("Failed to fetch department-specific support IDs:", err.message);
-    return idsByRole("Support Team", exceptId);
+    console.error(
+      "Failed to fetch department-specific support IDs:",
+      err.message,
+    );
+    return [];
   }
 };
 
@@ -95,7 +99,7 @@ export const notify = async (recipientIds, { ticketId, title, message }) => {
     console.error("Notification save failed:", err.message);
   }
 
-    try {
+  try {
     const { rows } = await pool.query(
       `SELECT email FROM employees WHERE employee_id = ANY($1::int[]) AND active = true`,
       [ids],

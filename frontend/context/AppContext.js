@@ -74,6 +74,7 @@ export function AppProvider({ children }) {
   const [tmp, setTmp] = useState(null);
   const [toast, setToast] = useState({ visible: false, message: "" });
   const [theme, setTheme] = useState("light");
+  const [aiBriefings, setAiBriefings] = useState({});
 
   // Load user session from backend on client mount (purely from backend cookie)
   useEffect(() => {
@@ -520,6 +521,7 @@ export function AppProvider({ children }) {
     await logoutFromBackend().catch(() => {});
     setMe(null);
     setSel(null);
+    setAiBriefings({});
     setForgot(false);
     setSent(false);
     setErr("");
@@ -1632,6 +1634,8 @@ export function AppProvider({ children }) {
         openNotification,
         showToast,
         toggleTheme,
+        aiBriefings,
+        setAiBriefings,
       }}
     >
       {children}

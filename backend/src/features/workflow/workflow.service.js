@@ -50,6 +50,17 @@ const nameOf = async (client, employeeId) => {
 
 // fields: { column: value } set by our own code (never from the request).
 const applyUpdate = async (client, ticket, fields, entry) => {
+  // Ensure stage_entered_at and is_stage_time_approximate are updated on status changes
+  if (fields.status && fields.status !== ticket.status) {
+    fields.stage_entered_at = new Date();
+    fields.is_stage_time_approximate = false;
+  }
+
+  // Ensure entry includes iso_at for modern ISO timestamp parsing
+  if (entry && !entry.iso_at) {
+    entry.iso_at = new Date().toISOString();
+  }
+
   const cols = Object.keys(fields);
   const sets = cols.map((c, i) => `${c} = $${i + 1}`);
   const values = cols.map((c) => fields[c]);
@@ -91,7 +102,7 @@ export const approveTicket = async (id, user, reason = "") => {
       c,
       tk,
       { status: "Open", approver_id: user.employeeId, approver_name: name, approver_reason: why, clarification: "", assignee_id: null, assignee_name: null },
-      { by: user.employeeId, byName: name, from: tk.status, to: "Open", note: noteText, t: stamp() },
+      { action: "approve", by: user.employeeId, byName: name, from: tk.status, to: "Open", note: noteText, t: stamp() },
     );
     return { ticket, name };
   });
@@ -153,7 +164,7 @@ export const rejectTicket = async (id, user, reason) => {
       c,
       tk,
       updates,
-      { by: user.employeeId, byName: name, from: tk.status, to: "Rejected", note: `Rejected by ${name} (${user.role}): ${why}`, t: stamp() },
+      { action: "reject", by: user.employeeId, byName: name, from: tk.status, to: "Rejected", note: `Rejected by ${name} (${user.role}): ${why}`, t: stamp() },
     );
     return { ticket, name };
   });
@@ -210,7 +221,7 @@ export const requestClarification = async (id, user, text) => {
       c,
       tk,
       { status: "Clarification Needed", clarification: why },
-      { by: user.employeeId, byName: name, from: tk.status, to: "Clarification Needed", note: `Clarification requested by ${name} (${user.role}): ${why}`, t: stamp() },
+      { action: "clarify", by: user.employeeId, byName: name, from: tk.status, to: "Clarification Needed", note: `Clarification requested by ${name} (${user.role}): ${why}`, t: stamp() },
     );
     return { ticket, name };
   });
@@ -237,10 +248,22 @@ export const respondClarification = async (id, user, text) => {
     if (tk.status !== "Clarification Needed")
       throw new WorkflowError(409, "This ticket is not currently awaiting clarification.");
 
-    // Tickets created by Admin, Approver, or Support Team skip approval and go directly to Support ("Open")
-    const creatorRes = await c.query("SELECT role FROM employees WHERE employee_id = $1", [tk.created_by]);
-    const creatorRole = creatorRes.rows[0]?.role;
-    const isDirect = ["Admin", "Approver", "Support Team"].includes(creatorRole);
+    // Route based on is_direct flag:
+    // If ticket.is_direct is explicitly true -> Open
+    // If ticket.is_direct is explicitly false -> Pending Approval
+    // If ticket.is_direct is null (ambiguous historical record):
+    //    check if approver_id was assigned (> 0) -> Pending Approval,
+    //    else fallback to creatorRole check
+    let isDirect = tk.is_direct;
+    if (isDirect === null || isDirect === undefined) {
+      if (tk.approver_id && Number(tk.approver_id) > 0) {
+        isDirect = false;
+      } else {
+        const creatorRes = await c.query("SELECT role FROM employees WHERE employee_id = $1", [tk.created_by]);
+        const creatorRole = creatorRes.rows[0]?.role;
+        isDirect = ["Admin", "Approver", "Support Team"].includes(creatorRole);
+      }
+    }
 
     const nextStatus = isDirect ? "Open" : "Pending Approval";
     const name = await nameOf(c, user.employeeId);
@@ -273,7 +296,7 @@ export const respondClarification = async (id, user, text) => {
       c,
       tk,
       { status: nextStatus, clarification: reply, assignee_id: null, assignee_name: null },
-      { by: user.employeeId, byName: name, from: "Clarification Needed", to: nextStatus, note: `Clarification response from ${name}: ${reply}`, t: stamp() },
+      { action: "clarification_response", by: user.employeeId, byName: name, from: "Clarification Needed", to: nextStatus, note: `Clarification response from ${name}: ${reply}`, t: stamp() },
     );
     return { ticket, name, nextStatus, isDirect };
   });
@@ -309,7 +332,7 @@ export const takeTicket = async (id, user) => {
       c,
       tk,
       { status: "In Progress", assignee_id: user.employeeId, assignee_name: name },
-      { by: user.employeeId, byName: name, from: tk.status, to: "In Progress", note: `Taken by ${name}`, t: stamp() },
+      { action: "take", by: user.employeeId, byName: name, from: tk.status, to: "In Progress", note: `Taken by ${name}`, t: stamp() },
     );
     return { ticket, name };
   });
@@ -336,7 +359,7 @@ export const releaseTicket = async (id, user) => {
       c,
       tk,
       { status: "Open", assignee_id: null, assignee_name: null },
-      { by: user.employeeId, byName: name, from: tk.status, to: "Open", note: `Released to pool by ${name}`, t: stamp() },
+      { action: "release", by: user.employeeId, byName: name, from: tk.status, to: "Open", note: `Released to pool by ${name}`, t: stamp() },
     );
     return { ticket, name };
   });
@@ -366,7 +389,7 @@ export const resolveTicket = async (id, user, resolution) => {
       c,
       tk,
       { status: "Resolved", resolution: text },
-      { by: user.employeeId, byName: name, from: tk.status, to: "Resolved", note: `Resolved by ${name}: ${text}`, t: stamp() },
+      { action: "resolve", by: user.employeeId, byName: name, from: tk.status, to: "Resolved", note: `Resolved by ${name}: ${text}`, t: stamp() },
     );
     return { ticket, name };
   });

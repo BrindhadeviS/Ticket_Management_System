@@ -3,3 +3,9 @@ node_modules/
 .next/
 backend/uploads/tickets/*
 !backend/uploads/tickets/.gitkeep
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+# Database backups
+backend/backups/
