@@ -1,0 +1,14 @@
+{
+  "name": "tms-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n backend,frontend,ai -c blue,magenta,green \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\" \"npm run dev:ai\"",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:ai": "cmd /c \"cd ai-service && .\\.venv\\Scripts\\uvicorn.exe main:app --host 0.0.0.0 --port 8001 --reload\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

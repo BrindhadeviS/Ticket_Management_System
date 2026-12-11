@@ -26,6 +26,7 @@ import attachmentRoutes from './features/attachments/attachments.routes.js';
 import subCategoryRoutes from './features/subcategories/subcategories.routes.js';
 import itemRoutes from './features/items/items.routes.js';
 import departmentRoutes from './features/departments/departments.routes.js';
+import aiRoutes from './features/ai/ai.routes.js';
 
 const app = express();
 
@@ -47,6 +48,7 @@ app.use('/api/workflow', authMiddleware, workflowRoutes);
 app.use('/api/notifications', authMiddleware, notificationRoutes);
 app.use('/api/attachments', authMiddleware, attachmentRoutes);
 app.use('/api/emails', authMiddleware, emailRoutes);
+app.use('/api/ai', authMiddleware, aiRoutes);
 
 app.use('/api/subcategories', subCategoryRoutes);
 app.use('/api/items', itemRoutes);

@@ -54,7 +54,6 @@ export const ROLE_NAV = {
     { key: "dash", label: "All Tickets Dashboard" },
     { key: "mine", label: "My Dashboard" },
     { key: "pool", label: "Ticket Pool" },
-    { key: "work", label: "My Assigned Work" },
     { key: "new", label: "New Ticket" },
     { key: "notifs", label: "Notifications" }
   ]

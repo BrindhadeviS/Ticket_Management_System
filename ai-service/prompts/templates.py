@@ -44,9 +44,9 @@ def build_briefing_messages(payload: BriefingGenerateRequest) -> list[dict[str, 
         "    {\n"
         '      "insight_id": "...",\n'
         '      "type": "...",\n'
-        '      "headline": "max 120 chars concise factual headline",\n'
-        '      "summary": "max 180 chars concise factual summary grounded in the provided data",\n'
-        '      "metric_tag": "short tag e.g. 4d 6h waiting or +3 tickets",\n'
+        '      "headline": "short 4-8 word heading",\n'
+        '      "summary": "ONE concise sentence (max 95 chars) matching the slot type only",\n'
+        '      "metric_tag": "short metric e.g. +300%, 18d 19h 0m, or 2 tickets",\n'
         '      "referenced_ticket_ids": ["TKT-..."],\n'
         '      "has_sufficient_data": true,\n'
         '      "suggested_questions": [\n'
@@ -55,13 +55,42 @@ def build_briefing_messages(payload: BriefingGenerateRequest) -> list[dict[str, 
         "    }\n"
         "  ]\n"
         "}\n"
-        "4. Generate one insight object for each required slot below. If data for a slot is empty or insufficient, set has_sufficient_data to false, set referenced_ticket_ids to [], and state clearly that there is no notable activity.\n"
-        "5. For trends or patterns slots, set referenced_ticket_ids to []. Only include ticket IDs in referenced_ticket_ids when that card is about specific tickets. Provide at most 2 concise suggested_questions per insight.\n"
+        "4. Generate one insight object for each required slot below. Each card MUST match its own slot type ONLY:\n"
+        "   - For trends: metric_tag = percentage or count shift (e.g. '+300%' or '+3 tickets'); summary = ONE short sentence on the top category shift (e.g. 'Hardware & Devices: 4 tickets, up from 1.').\n"
+        "   - For bottleneck: metric_tag = longest wait duration (Xd Yh Zm); summary = ONE short sentence naming the ticket (e.g. 'TKT-1006 has the longest wait.'). Do NOT repeat the duration in summary.\n"
+        "   - For repeated: check metrics.repeated_groups first; if non-empty, use the top recurring group's count and ticket_ids (e.g. metric_tag = '2 tickets', summary = ONE short sentence naming the recurring issue). If metrics.repeated_groups is empty and no recurring issues are found, set metric_tag to '0 tickets' and referenced_ticket_ids to [] (never include unrelated ticket IDs). NEVER put urgent-ticket counts in a repeated card.\n"
+        "   - If data for a slot is empty or insufficient, set has_sufficient_data to false, summary to 'Not enough ticket data to generate this insight.', referenced_ticket_ids to [].\n"
+        "5. Keep summary strictly ONE short sentence (no multi-sentence paragraphs). Provide at most 2 concise suggested_questions per insight.\n"
         "6. For Approver slot appr_patterns (Approval Patterns): analyze ONLY metrics.approval_patterns (approval_rate_pct, rejection_rate_pct, approved_30d, rejected_30d, common_rejection_reasons, category_breakdown). NEVER report ticket volume changes or category-wise ticket volume trends under appr_patterns. If metrics.approval_patterns.has_sufficient_data is false, set has_sufficient_data to false, headline to 'Insufficient dated approval decisions in the past 30 days', summary to 'At least 3 dated approval or rejection events in the last 30 days are needed.', metric_tag to 'Low sample', and referenced_ticket_ids to [].\n"
         f"Required slots for role {payload.role}:\n{slot_spec}"
     )
 
+    def _fmt_hours(h: float) -> str:
+        mins_total = max(0, round(float(h or 0.0) * 60))
+        d, rem = divmod(mins_total, 24 * 60)
+        hr, mn = divmod(rem, 60)
+        parts = []
+        if d > 0:
+            parts.append(f"{d}d")
+        if hr > 0 or d > 0:
+            parts.append(f"{hr}h")
+        parts.append(f"{mn}m")
+        return " ".join(parts)
+
     metrics_json = json.dumps(payload.metrics_summary.model_dump(), ensure_ascii=False)
+    repeated_ids = {
+        tid
+        for grp in (payload.metrics_summary.repeated_groups or [])
+        for tid in (grp.ticket_ids or [])
+    }
+    selected_tickets = list(payload.tickets[:6])
+    seen_ids = {t.id for t in selected_tickets}
+    for t in payload.tickets:
+        if t.id in repeated_ids and t.id not in seen_ids:
+            selected_tickets.append(t)
+            seen_ids.add(t.id)
+            if len(selected_tickets) >= 12:
+                break
     compact_tickets = [
         {
             "id": t.id,
@@ -69,9 +98,9 @@ def build_briefing_messages(payload: BriefingGenerateRequest) -> list[dict[str, 
             "category": t.category,
             "priority": t.priority,
             "status": t.status,
-            "wait_h": round(t.stage_wait_hours, 1),
+            "wait_duration": _fmt_hours(t.stage_wait_hours),
         }
-        for t in payload.tickets[:6]
+        for t in selected_tickets
     ]
     tickets_json = json.dumps(compact_tickets, ensure_ascii=False)
 

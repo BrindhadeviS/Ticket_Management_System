@@ -75,6 +75,19 @@ export function AppProvider({ children }) {
   const [toast, setToast] = useState({ visible: false, message: "" });
   const [theme, setTheme] = useState("light");
   const [aiBriefings, setAiBriefings] = useState({});
+  const [askAiOpen, setAskAiOpen] = useState(false);
+  const [askAiContext, setAskAiContext] = useState({
+    page: "my_dashboard",
+    ticketId: null,
+    insightContext: null,
+  });
+  const [askAiMessages, setAskAiMessages] = useState([]);
+  const [askAiPendingPrompt, setAskAiPendingPrompt] = useState(null);
+  const [pendingMasterDataPatch, setPendingMasterDataPatch] = useState(null);
+  const [pendingWorkflowDraft, setPendingWorkflowDraft] = useState(null);
+  const [newTicketSubmitting, setNewTicketSubmitting] = useState(false);
+  const [newTicketErrors, setNewTicketErrors] = useState({});
+  const newTicketSubmittingRef = React.useRef(false);
 
   // Load user session from backend on client mount (purely from backend cookie)
   useEffect(() => {
@@ -517,11 +530,40 @@ export function AppProvider({ children }) {
     }
   };
 
+  const openAskAi = (contextOverride = {}, initialPrompt = null) => {
+    const nextCtx = {
+      page: contextOverride.page || "my_dashboard",
+      ticketId: contextOverride.ticketId || null,
+      insightContext: contextOverride.insightContext || null,
+    };
+    setAskAiContext(nextCtx);
+    setAskAiPendingPrompt(initialPrompt || null);
+    setAskAiOpen(true);
+  };
+
+  const closeAskAi = () => {
+    setAskAiOpen(false);
+    setAskAiPendingPrompt(null);
+  };
+
+  const resetAskAiConversation = () => {
+    setAskAiMessages([]);
+    setAskAiPendingPrompt(null);
+  };
+
   const logout = async () => {
     await logoutFromBackend().catch(() => {});
     setMe(null);
     setSel(null);
     setAiBriefings({});
+    setAskAiOpen(false);
+    setAskAiMessages([]);
+    setAskAiPendingPrompt(null);
+    setPendingMasterDataPatch(null);
+    setAskAiContext({
+      page: "my_dashboard",
+      ticketId: null,
+    });
     setForgot(false);
     setSent(false);
     setErr("");
@@ -872,17 +914,75 @@ export function AppProvider({ children }) {
     });
   };
 
-  const submitTicket = async (attachment = null, ticketDate) => {
-    if (
-      !draft.cat ||
-      !draft.sub ||
-      !draft.item ||
-      !draft.title.trim() ||
-      !draft.desc.trim()
+  const validateDraftForm = (hierarchy = null, draftOverride = null) => {
+    const targetDraft = draftOverride || draft;
+    const errs = {};
+    if (!targetDraft.cat) errs.cat = "Select a category";
+
+    if (!targetDraft.sub) {
+      errs.sub = "Select a sub category";
+    } else if (
+      hierarchy?.subCategories?.length &&
+      targetDraft.catId &&
+      !hierarchy.subCategories.some(
+        (sc) =>
+          Number(sc.sub_category_id) === Number(targetDraft.subId) &&
+          Number(sc.category_id) === Number(targetDraft.catId),
+      )
     ) {
-      showToast("Fill in all required fields.");
+      errs.sub = "Select a valid sub category for the chosen category";
+    }
+
+    if (!targetDraft.item) {
+      errs.item = "Select an item";
+    } else if (
+      hierarchy?.items?.length &&
+      targetDraft.subId &&
+      !hierarchy.items.some(
+        (it) =>
+          Number(it.item_id) === Number(targetDraft.itemId) &&
+          Number(it.sub_category_id) === Number(targetDraft.subId),
+      )
+    ) {
+      errs.item = "Select a valid item for the chosen sub category";
+    }
+
+    if (!targetDraft.title || !targetDraft.title.trim()) {
+      errs.title = "Short description is required";
+    } else if (targetDraft.title.trim().length < 5) {
+      errs.title = "Enter at least 5 characters";
+    }
+
+    if (!targetDraft.desc || !targetDraft.desc.trim()) {
+      errs.desc = "Description is required";
+    } else if (targetDraft.desc.trim().length < 10) {
+      errs.desc = "Describe the issue in at least 10 characters";
+    }
+
+    if (!draftOverride) {
+      setNewTicketErrors(errs);
+    }
+    return { valid: Object.keys(errs).length === 0, errors: errs };
+  };
+
+  const submitTicket = async (
+    attachment = null,
+    ticketDate = new Date().toLocaleDateString("en-CA"),
+    hierarchy = null,
+    draftOverride = null,
+  ) => {
+    const targetDraft = draftOverride || draft;
+    if (newTicketSubmittingRef.current) {
       return false;
     }
+    const { valid } = validateDraftForm(hierarchy, draftOverride);
+    if (!valid) {
+      showToast("Please complete all required ticket fields before submitting.");
+      return false;
+    }
+
+    newTicketSubmittingRef.current = true;
+    setNewTicketSubmitting(true);
 
     const nextNumber = tickets.length
       ? Math.max(
@@ -901,12 +1001,12 @@ export function AppProvider({ children }) {
 
     const newTicket = {
       id: tId,
-      title: draft.title.trim(),
-      desc: draft.desc.trim(),
-      cat: draft.cat,
-      sub: draft.sub,
-      item: draft.item,
-      priority: draft.pr || "Medium",
+      title: targetDraft.title.trim(),
+      desc: targetDraft.desc.trim(),
+      cat: targetDraft.cat,
+      sub: targetDraft.sub,
+      item: targetDraft.item,
+      priority: targetDraft.pr || "Medium",
       status: initialStatus,
       by: creatorId,
       byName: me.name,
@@ -984,19 +1084,13 @@ export function AppProvider({ children }) {
         // Filter active Support Team members whose department matches the category
         const targetSupportUsers = users.filter((u) => {
           if (u.role !== "Support Team" || !u.active || Number(u.id) === Number(creatorId)) return false;
-          if (!selectedCat || selectedCat === "others" || mappedDepts.length === 0) return true;
+          if (!selectedCat || selectedCat === "others") return true;
+          if (mappedDepts.length === 0) return false;
           const userDept = (u.department || u.dept || "").trim().toLowerCase();
           return mappedDepts.includes(userDept);
         });
 
-        const recipients = targetSupportUsers.length > 0
-          ? targetSupportUsers
-          : users.filter(
-              (u) =>
-                u.role === "Support Team" &&
-                u.active &&
-                Number(u.id) !== Number(creatorId)
-            );
+        const recipients = targetSupportUsers;
 
         // Add to local pool only if the current user is a support team member matching the category department
         if (me?.role === "Support Team") {
@@ -1004,8 +1098,7 @@ export function AppProvider({ children }) {
           const matchesMyDept =
             !selectedCat ||
             selectedCat === "others" ||
-            mappedDepts.length === 0 ||
-            mappedDepts.includes(myDept);
+            (mappedDepts.length > 0 && mappedDepts.includes(myDept));
           if (matchesMyDept) {
             setPoolTickets((prev) => [finalizedTicket, ...prev]);
           }
@@ -1038,12 +1131,55 @@ export function AppProvider({ children }) {
 
       setDraft({
         cat: "",
+        catId: undefined,
         sub: "",
+        subId: undefined,
         item: "",
+        itemId: undefined,
         title: "",
         desc: "",
         pr: "Medium",
       });
+      setNewTicketErrors({});
+      setAiBriefings({});
+      setAskAiMessages((prev) => {
+        const hasPendingDraft = prev.some(
+          (m) => m.role === "assistant" && m.draft_patch && !m.draft_patch.__submittedTicketId,
+        );
+        if (!hasPendingDraft) return prev;
+        let marked = false;
+        const next = [...prev];
+        for (let i = next.length - 1; i >= 0; i -= 1) {
+          if (
+            !marked &&
+            next[i].role === "assistant" &&
+            next[i].draft_patch &&
+            !next[i].draft_patch.__submittedTicketId
+          ) {
+            marked = true;
+            next[i] = {
+              ...next[i],
+              draft_patch: {
+                ...next[i].draft_patch,
+                __submittedTicketId: finalizedTicket.id,
+                __submittedStatus: finalizedTicket.status,
+              },
+            };
+          }
+        }
+        return [
+          ...next,
+          {
+            id: `draft-submitted-${Date.now()}`,
+            role: "assistant",
+            content: `Your ticket has been submitted successfully.\n\n- **Ticket ID:** ${finalizedTicket.id}\n- **Status:** ${finalizedTicket.status}`,
+            isStreaming: false,
+            follow_up_questions: [],
+            scope_choices: [],
+          },
+        ];
+      });
+      setAskAiOpen(false);
       setView(me?.role === "Employee" ? "dash" : "mine");
       setSel(finalizedTicket.id);
       showToast(`${finalizedTicket.id} created successfully.`);
@@ -1053,6 +1189,9 @@ export function AppProvider({ children }) {
       console.warn("Ticket submission error:", error);
       showToast(error.message || "Failed to create ticket.");
       return false;
+    } finally {
+      newTicketSubmittingRef.current = false;
+      setNewTicketSubmitting(false);
     }
   };
 
@@ -1636,6 +1775,24 @@ export function AppProvider({ children }) {
         toggleTheme,
         aiBriefings,
         setAiBriefings,
+        askAiOpen,
+        askAiContext,
+        setAskAiContext,
+        askAiMessages,
+        setAskAiMessages,
+        askAiPendingPrompt,
+        setAskAiPendingPrompt,
+        openAskAi,
+        closeAskAi,
+        resetAskAiConversation,
+        pendingMasterDataPatch,
+        setPendingMasterDataPatch,
+        pendingWorkflowDraft,
+        setPendingWorkflowDraft,
+        newTicketSubmitting,
+        newTicketErrors,
+        setNewTicketErrors,
+        validateDraftForm,
       }}
     >
       {children}

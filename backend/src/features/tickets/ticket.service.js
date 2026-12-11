@@ -68,11 +68,11 @@ export const getAllTickets = async (role, employeeId, options = {}) => {
         OR (
           t.status != 'Pending Approval'
           AND (
-            t.category = 'Others'
+            LOWER(TRIM(t.category)) = 'others'
             OR (
               $2::varchar IS NOT NULL
-              AND t.category IN (
-                SELECT c.name
+              AND LOWER(TRIM(t.category)) IN (
+                SELECT LOWER(TRIM(c.name))
                 FROM category_department_mapping cdm
                 JOIN categories c ON c.category_id = cdm.category_id
                 WHERE LOWER(TRIM(cdm.department)) = LOWER(TRIM($2))
@@ -91,11 +91,11 @@ export const getAllTickets = async (role, employeeId, options = {}) => {
         OR (
           t.status != 'Pending Approval'
           AND (
-            t.category = 'Others'
+            LOWER(TRIM(t.category)) = 'others'
             OR (
               $2::varchar IS NOT NULL
-              AND t.category IN (
-                SELECT c.name
+              AND LOWER(TRIM(t.category)) IN (
+                SELECT LOWER(TRIM(c.name))
                 FROM category_department_mapping cdm
                 JOIN categories c ON c.category_id = cdm.category_id
                 WHERE LOWER(TRIM(cdm.department)) = LOWER(TRIM($2))
@@ -139,6 +139,7 @@ export const getAllTickets = async (role, employeeId, options = {}) => {
 
 export const getTicketPool = async (employeeId = null) => {
   let supportDept = null;
+  let isSupportRole = false;
   if (employeeId) {
     try {
       const empRes = await pool.query(
@@ -146,6 +147,7 @@ export const getTicketPool = async (employeeId = null) => {
         [employeeId],
       );
       if (empRes.rows[0]?.role === "Support Team") {
+        isSupportRole = true;
         supportDept = empRes.rows[0]?.department || null;
       }
     } catch (_) {}
@@ -160,19 +162,23 @@ export const getTicketPool = async (employeeId = null) => {
   `;
   const values = [];
 
-  if (supportDept) {
-    query += `
-      AND (
-        t.category = 'Others'
-        OR t.category IN (
-          SELECT c.name
-          FROM category_department_mapping cdm
-          JOIN categories c ON c.category_id = cdm.category_id
-          WHERE LOWER(TRIM(cdm.department)) = LOWER(TRIM($1))
+  if (isSupportRole) {
+    if (supportDept) {
+      query += `
+        AND (
+          LOWER(TRIM(t.category)) = 'others'
+          OR LOWER(TRIM(t.category)) IN (
+            SELECT LOWER(TRIM(c.name))
+            FROM category_department_mapping cdm
+            JOIN categories c ON c.category_id = cdm.category_id
+            WHERE LOWER(TRIM(cdm.department)) = LOWER(TRIM($1))
+          )
         )
-      )
-    `;
-    values.push(supportDept);
+      `;
+      values.push(supportDept);
+    } else {
+      query += ` AND LOWER(TRIM(t.category)) = 'others' `;
+    }
   }
 
   query += ` ORDER BY t.created_at DESC`;
@@ -274,7 +280,19 @@ export const createTicket = async (ticketData, file = null, user = null) => {
 
   const title = String(ticketData.title || "").trim();
   const desc = String(ticketData.description || ticketData.desc || "").trim();
-  const cat = ticketData.category || ticketData.cat || "";
+  let cat = String(ticketData.category || ticketData.cat || "").trim();
+  const rawCatId = ticketData.catId || ticketData.category_id;
+  if (!cat && rawCatId) {
+    try {
+      const catRes = await pool.query(
+        `SELECT name FROM categories WHERE category_id = $1`,
+        [Number(rawCatId)],
+      );
+      if (catRes.rows[0]?.name) {
+        cat = String(catRes.rows[0].name).trim();
+      }
+    } catch (_) {}
+  }
   const sub = ticketData.sub_category || ticketData.sub || "";
   const item = ticketData.item || "";
   const clarification = ticketData.clarification || "";

@@ -19,6 +19,7 @@ import {
   ExternalLink,
   Ticket,
   Trash2,
+  Sparkles,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/constants";
 function to12Hour(hh, mm) {
@@ -59,6 +60,7 @@ export default function TicketDetailView() {
     tickets,
     poolTickets,
     assignedTickets,
+    categoryList,
     me,
     getUser,
     setSel,
@@ -73,6 +75,9 @@ export default function TicketDetailView() {
     requestClarification,
     submitClarification,
     showToast,
+    openAskAi,
+    pendingWorkflowDraft,
+    setPendingWorkflowDraft,
   } = useApp();
 
   const ticket =
@@ -159,6 +164,24 @@ export default function TicketDetailView() {
     }
   }, [sel, ticket]);
 
+  useEffect(() => {
+    if (!pendingWorkflowDraft || !ticket) return;
+    if (String(pendingWorkflowDraft.ticketId || "") !== String(ticket.id)) return;
+    const text = String(pendingWorkflowDraft.text || "");
+    const dtype = pendingWorkflowDraft.draftType;
+    if (dtype === "clarification_response") {
+      setClarificationText(text);
+      setClarificationError("");
+    } else if (me?.role === "Approver" && ticket.status === "Pending Approval") {
+      setDecisionReason(text);
+      setDecisionError("");
+    } else {
+      setWorkResolution(text);
+      setWorkError("");
+    }
+    setPendingWorkflowDraft(null);
+  }, [pendingWorkflowDraft, ticket, me?.role, setPendingWorkflowDraft]);
+
   // Related tickets in the same category / subcategory or by same creator
   const relatedTickets = React.useMemo(() => {
     if (!ticket) return [];
@@ -209,6 +232,22 @@ export default function TicketDetailView() {
   const isApprover = me?.role === "Approver" || me?.role === "Admin";
   const isSupport = me?.role === "Support Team";
   const isEmployee = me?.role === "Employee";
+
+  const canTakeByDeptMapping = (() => {
+    if (!isSupport) return false;
+    if (poolTickets.some((pt) => pt.id === ticket.id)) return true;
+    const catName = (ticket.cat || "").trim().toLowerCase();
+    if (catName === "others") return true;
+    const myDept = (me?.department || "").trim().toLowerCase();
+    if (!myDept) return false;
+    const matchedCat = (categoryList || []).find(
+      (c) => (c.name || "").trim().toLowerCase() === catName
+    );
+    const mappedDepts = Array.isArray(matchedCat?.departments)
+      ? matchedCat.departments.map((d) => (d || "").trim().toLowerCase())
+      : [];
+    return mappedDepts.includes(myDept);
+  })();
 
   // Support Team, Admin, Approver created tickets: until the status is Open allow edit/delete by owner
   // Employee created tickets: allow edit/delete while status is Pending Approval
@@ -403,8 +442,9 @@ export default function TicketDetailView() {
           </div>
         </div>
 
-        {canEditOrDelete && (
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:pr-28">
+          {canEditOrDelete && (
+            <>
             <button
               type="button"
               onClick={() => {
@@ -446,8 +486,9 @@ export default function TicketDetailView() {
               <TrashIcon className="w-3.5 h-3.5" />
               <span>{actionLoading === "delete" ? "Deleting..." : "Delete"}</span>
             </button>
-          </div>
-        )}
+            </>
+          )}
+        </div>
       </div>
 
       {/* Main Grid: Left Details Panel (2/3 width) + Right Actions / History (1/3 width) matching Mockup .g2s */}
@@ -1179,7 +1220,7 @@ export default function TicketDetailView() {
               ticket.status === "Open" &&
               !ticket.assignee &&
               Number(ticket.by) !== Number(me?.employee_id ?? me?.id) &&
-              (ticket.cat === "Others" || ticket.cat === me?.department) && (
+              canTakeByDeptMapping && (
                 <div
                   className="rounded-xl border shadow-xs p-5 space-y-3 mt-4"
                   style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}

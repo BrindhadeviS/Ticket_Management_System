@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useApp } from "@/context/AppContext";
 import Sidebar from "@/components/Sidebar";
 import Header from "@/components/Header";
+import AskAIDrawer from "@/components/AskAIDrawer";
+import { Sparkles } from "lucide-react";
 import SignInView from "@/components/views/SignInView";
 import ForgotPasswordView from "@/components/views/ForgotPasswordView";
 import ChangePasswordView from "@/components/views/ChangePasswordView";
@@ -16,9 +18,62 @@ import DashboardView from "@/components/views/DashboardView";
 import MasterDataView from "@/components/views/MasterDataView";
 
 export default function Home() {
-  const { me, view, sel, forgot, mounted, tickets, poolTickets, assignedTickets } = useApp();
+  const {
+    me,
+    view,
+    sel,
+    forgot,
+    mounted,
+    tickets,
+    poolTickets,
+    assignedTickets,
+    askAiOpen,
+    openAskAi,
+    closeAskAi,
+  } = useApp();
   // Controls the mobile slide-in drawer; desktop ignores this state entirely.
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const resolveAskAiContext = useCallback(() => {
+    if (sel) {
+      return { page: "ticket_detail", ticketId: String(sel) };
+    }
+    if (view === "new") {
+      return { page: "new_ticket", ticketId: null };
+    }
+    if (view === "masterData") {
+      return { page: "master_data", ticketId: null };
+    }
+    if (view === "users") {
+      return { page: "employees", ticketId: null };
+    }
+    if (view === "notifs") {
+      return { page: "notifications", ticketId: null };
+    }
+    if (
+      me?.role &&
+      me.role !== "Employee" &&
+      ["dash", "tickets", "approvals", "all", "pool", "work"].includes(view)
+    ) {
+      return { page: "all_dashboard", ticketId: null };
+    }
+    return { page: "my_dashboard", ticketId: null };
+  }, [sel, view, me?.role]);
+
+  useEffect(() => {
+    if (!me) return;
+    const onKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (askAiOpen) closeAskAi();
+        else openAskAi(resolveAskAiContext());
+      } else if (e.key === "Escape" && askAiOpen) {
+        closeAskAi();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [me, askAiOpen, openAskAi, closeAskAi, resolveAskAiContext]);
 
   // Prevent SSR hydration mismatch
   if (!mounted) {
@@ -77,6 +132,17 @@ export default function Home() {
             subtitle="Every ticket in the organization."
             tickets={tickets}
             emptyMessage="No tickets available."
+          />
+        );
+      case "myTickets":
+        return (
+          <TicketListView
+            title="My Tickets"
+            subtitle="Tickets you have raised."
+            tickets={tickets.filter(
+              (t) => Number(t.by || t.created_by) === Number(me.employee_id || me.id)
+            )}
+            emptyMessage="No tickets raised by you."
           />
         );
       case "approvals":
@@ -166,6 +232,24 @@ export default function Home() {
           </div>
         </main>
       </div>
+      {!askAiOpen && (
+        <button
+          type="button"
+          onClick={() => openAskAi(resolveAskAiContext())}
+          title="Ctrl + K"
+          aria-label="Ask AI (Ctrl + K)"
+          className="fixed top-3 right-4 z-40 inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-md transition-all cursor-pointer hover:opacity-95 hover:shadow-lg"
+          style={{
+            backgroundColor: "#2B2447",
+            borderColor: "#2B2447",
+            color: "#ffffff",
+          }}
+        >
+          <Sparkles size={14} />
+          <span>Ask AI</span>
+        </button>
+      )}
+      <AskAIDrawer />
     </div>
   );
 }

@@ -598,3 +598,173 @@ export async function fetchAIBriefing(scope = "default") {
     return null;
   }
 }
+
+export async function sendAskAIChat({
+  page,
+  message,
+  conversation_history = [],
+  ticket_id = null,
+  form_state = null,
+}) {
+  try {
+    const res = await fetch(`${API_BASE}/ai/chat`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        page,
+        message,
+        conversation_history,
+        ticket_id,
+        form_state,
+      }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 503) {
+      return {
+        success: false,
+        ai_offline: true,
+        status: 503,
+        error_code: data.error_code || "AI_SERVICE_UNAVAILABLE",
+        message: data.message || "AI service is currently unavailable.",
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        success: false,
+        ai_offline: false,
+        status: res.status,
+        message: data.message || `Request failed (${res.status}).`,
+      };
+    }
+
+    return {
+      success: true,
+      ai_offline: false,
+      status: 200,
+      ...data,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      ai_offline: true,
+      status: 503,
+      error_code: "NETWORK_ERROR",
+      message: err?.message || "Unable to reach the backend AI service.",
+    };
+  }
+}
+
+export async function sendAskAIChatStream({
+  page,
+  message,
+  conversation_history = [],
+  ticket_id = null,
+  form_state = null,
+  insight_context = null,
+  signal,
+  onDelta,
+  onDone,
+  onError,
+}) {
+  try {
+    const res = await fetch(`${API_BASE}/ai/chat/stream`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      signal,
+      body: JSON.stringify({
+        page,
+        message,
+        conversation_history,
+        ticket_id,
+        form_state,
+        insight_context,
+      }),
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      onError?.({
+        ai_offline: res.status === 503,
+        status: res.status,
+        message: data.message || `Request failed (${res.status}).`,
+      });
+      return;
+    }
+
+    if (!res.body) {
+      onError?.({
+        ai_offline: true,
+        status: 503,
+        message: "Streaming response is unavailable.",
+      });
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let completed = false;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const jsonStr = trimmed.slice(5).trim();
+        if (!jsonStr) continue;
+        try {
+          const evt = JSON.parse(jsonStr);
+          if (evt.type === "delta" && evt.content) {
+            onDelta?.(evt.content);
+          } else if (evt.type === "done") {
+            completed = true;
+            onDone?.(evt.data || {});
+          } else if (evt.type === "error") {
+            completed = true;
+            onError?.({
+              ai_offline: Boolean(evt.ai_offline),
+              message: evt.message || "Unable to get a response from Ask AI.",
+            });
+          }
+        } catch (_) {}
+      }
+    }
+
+    if (!completed) {
+      onDone?.({});
+    }
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      return;
+    }
+    onError?.({
+      ai_offline: true,
+      status: 503,
+      message: err?.message || "Unable to reach the backend AI service.",
+    });
+  }
+}
+
+export async function fetchAskAIHealth() {
+  try {
+    const res = await fetch(`${API_BASE}/ai/health`, {
+      method: "GET",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok && Boolean(data.success), status: res.status, ...data };
+  } catch (err) {
+    return { ok: false, status: 503, ai_offline: true, message: err?.message || "Unavailable" };
+  }
+}

@@ -1,15 +1,26 @@
+import asyncio
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from api.v1.endpoints.briefing import router as briefing_router
+from api.v1.endpoints.chat import router as chat_router
 from core.config import FRONTEND_URL
 from core.db import check_db_health
-from services.ollama_service import check_ollama_health
+from services.ollama_service import check_ollama_health, warm_up_ollama
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    asyncio.create_task(warm_up_ollama())
+    yield
+
 
 app = FastAPI(
     title="TMS AI Service",
     version="1.0.0",
     docs_url=None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 allowed_origins = list({
@@ -27,6 +38,7 @@ app.add_middleware(
 )
 
 app.include_router(briefing_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")

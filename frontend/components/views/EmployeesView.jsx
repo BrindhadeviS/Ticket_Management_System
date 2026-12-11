@@ -56,14 +56,16 @@ export default function EmployeesView() {
   const [pageSize, setPageSize] = useState(10);
 
   const departmentsList = useMemo(() => {
-    const fromApp = (appDepartments || []).map((d) => (typeof d === "string" ? d : d.name)).filter(Boolean);
-    const fromUsers = (users || []).map((u) => u.dept || u.department).filter(Boolean);
-    const combined = Array.from(new Set([...fromApp, ...fromUsers]));
-    if (combined.length === 0) {
+    const fromApp = (appDepartments || [])
+      .filter((d) => (typeof d === "string" ? true : d.active !== false))
+      .map((d) => (typeof d === "string" ? d : d.name))
+      .filter(Boolean);
+    const unique = Array.from(new Set(fromApp));
+    if (unique.length === 0) {
       return ["Engineering", "Finance", "HR", "IT Infrastructure", "IT Operations"];
     }
-    return combined.sort((a, b) => a.localeCompare(b));
-  }, [appDepartments, users]);
+    return unique.sort((a, b) => a.localeCompare(b));
+  }, [appDepartments]);
 
   const approversList = useMemo(() => {
     return (users || []).filter((u) => u.role === "Approver" && u.active !== false && u.active !== 0);

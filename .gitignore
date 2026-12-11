@@ -7,5 +7,7 @@ backend/uploads/tickets/*
 .venv/
 __pycache__/
 *.py[cod]
+ai-service/.env.example
+
 # Database backups
 backend/backups/

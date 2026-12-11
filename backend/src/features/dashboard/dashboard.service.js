@@ -106,24 +106,22 @@ export const getDashboardSummary = async (role, employeeId) => {
   try {
     categoryRes = isApprover
       ? await pool.query(
-          `SELECT c.name AS category, count(t.id)::int AS count
+          `SELECT c.name AS category, COALESCE(c.active, true) AS active, count(t.id)::int AS count
            FROM categories c
            LEFT JOIN (
              SELECT t.* FROM tickets t
              LEFT JOIN employees e ON t.created_by = e.employee_id
              ${approverWhere}
            ) t ON (t.category = c.name OR t.category LIKE c.name || ' › %')
-           WHERE c.active = true OR c.active IS NULL
-           GROUP BY c.name
+           GROUP BY c.name, c.active
            ORDER BY count DESC, c.name ASC`,
           [employeeId]
         )
       : await pool.query(`
-          SELECT c.name AS category, count(t.id)::int AS count
+          SELECT c.name AS category, COALESCE(c.active, true) AS active, count(t.id)::int AS count
           FROM categories c
           LEFT JOIN tickets t ON (t.category = c.name OR t.category LIKE c.name || ' › %')
-          WHERE c.active = true OR c.active IS NULL
-          GROUP BY c.name
+          GROUP BY c.name, c.active
           ORDER BY count DESC, c.name ASC
         `);
   } catch (_) {
@@ -150,23 +148,21 @@ export const getDashboardSummary = async (role, employeeId) => {
   try {
     deptRes = isApprover
       ? await pool.query(
-          `SELECT d.name AS department, count(t.id)::int AS count
+          `SELECT d.name AS department, COALESCE(d.active, true) AS active, count(t.id)::int AS count
            FROM departments d
            LEFT JOIN employees e ON LOWER(TRIM(e.department)) = LOWER(TRIM(d.name))
            LEFT JOIN tickets t ON t.created_by = e.employee_id
            ${approverWhere}
-           WHERE d.active = true OR d.active IS NULL
-           GROUP BY d.name
+           GROUP BY d.name, d.active
            ORDER BY count DESC, d.name ASC`,
           [employeeId]
         )
       : await pool.query(`
-          SELECT d.name AS department, count(t.id)::int AS count
+          SELECT d.name AS department, COALESCE(d.active, true) AS active, count(t.id)::int AS count
           FROM departments d
           LEFT JOIN employees e ON LOWER(TRIM(e.department)) = LOWER(TRIM(d.name))
           LEFT JOIN tickets t ON t.created_by = e.employee_id
-          WHERE d.active = true OR d.active IS NULL
-          GROUP BY d.name
+          GROUP BY d.name, d.active
           ORDER BY count DESC, d.name ASC
         `);
   } catch (_) {

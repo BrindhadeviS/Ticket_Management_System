@@ -1,24 +1,33 @@
-// Hook to fetch Category → Sub‑Category → Item hierarchy from the backend API
+// Hook to fetch Category → Sub-Category → Item hierarchy from the backend API
 // Returns sorted arrays (by sort_order, then name) and a loading flag.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { API_BASE } from "@/lib/api";
 
-export const useHierarchy = () => {
+export const MASTER_DATA_UPDATED_EVENT = "tms:master-data-updated";
+
+export function notifyMasterDataUpdated() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(MASTER_DATA_UPDATED_EVENT));
+  }
+}
+
+export const useHierarchy = ({ includeInactive = false } = {}) => {
   const [categories, setCategories] = useState([]);
   const [subCategories, setSubCategories] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchHierarchy = async () => {
+  const fetchHierarchy = useCallback(async () => {
     try {
       const headers = {
         "Content-Type": "application/json",
       };
+      const qs = includeInactive ? "?include_inactive=true" : "";
 
       const [catRes, subRes, itmRes] = await Promise.all([
-        fetch(`${API_BASE}/categories`, { headers, credentials: "include" }).then((res) => res.json()),
-        fetch(`${API_BASE}/subcategories`, { headers, credentials: "include" }).then((res) => res.json()),
-        fetch(`${API_BASE}/items`, { headers, credentials: "include" }).then((res) => res.json()),
+        fetch(`${API_BASE}/categories${qs}`, { headers, credentials: "include" }).then((res) => res.json()),
+        fetch(`${API_BASE}/subcategories${qs}`, { headers, credentials: "include" }).then((res) => res.json()),
+        fetch(`${API_BASE}/items${qs}`, { headers, credentials: "include" }).then((res) => res.json()),
       ]);
 
       const sortFn = (a, b) =>
@@ -36,11 +45,18 @@ export const useHierarchy = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [includeInactive]);
 
   useEffect(() => {
     fetchHierarchy();
-  }, []);
+  }, [fetchHierarchy]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onUpdated = () => fetchHierarchy();
+    window.addEventListener(MASTER_DATA_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(MASTER_DATA_UPDATED_EVENT, onUpdated);
+  }, [fetchHierarchy]);
 
   return { categories, subCategories, items, loading, refreshHierarchy: fetchHierarchy };
 };

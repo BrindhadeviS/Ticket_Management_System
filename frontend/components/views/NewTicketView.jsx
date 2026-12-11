@@ -4,56 +4,46 @@ import React, { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { formatFileSize } from "@/lib/constants";
 import { useHierarchy } from "@/hooks/useHierarchy";
-import { Trash2, Paperclip, Send } from "lucide-react";
+import { Trash2, Paperclip, Send, Sparkles } from "lucide-react";
 
 export default function NewTicketView() {
-  const { draft, updateDraft, submitTicket, me, setDraft, setView, showToast } = useApp();
+  const {
+    draft,
+    updateDraft,
+    submitTicket,
+    me,
+    setDraft,
+    setView,
+    newTicketSubmitting,
+    newTicketErrors,
+    setNewTicketErrors,
+  } = useApp();
   const [attachments, setAttachments] = useState([]);
   const [ticketDate, setTicketDate] = useState(
     new Date().toLocaleDateString("en-CA")
   );
-  const [errors, setErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
+  const errors = newTicketErrors;
+  const setErrors = setNewTicketErrors;
+  const submitting = newTicketSubmitting;
 
   const { categories, subCategories, items, loading } = useHierarchy();
 
-  const filteredSubCategories = draft.catId ? subCategories.filter(sc => sc.category_id === draft.catId) : [];
-  const filteredItems = draft.subId ? items.filter(it => it.sub_category_id === draft.subId) : [];
-
-  // -------------------------------------------------
-  // Validation
-  // -------------------------------------------------
-  const validate = () => {
-    const errs = {};
-    if (!draft.cat) errs.cat = "Select a category";
-    if (!draft.sub) errs.sub = "Select a sub category";
-    if (!draft.item) errs.item = "Select an item";
-    if (!draft.title || !draft.title.trim())
-      errs.title = "Short description is required";
-    else if (draft.title.trim().length < 5)
-      errs.title = "Enter at least 5 characters";
-    if (!draft.desc || !draft.desc.trim())
-      errs.desc = "Description is required";
-    else if (draft.desc.trim().length < 10)
-      errs.desc = "Describe the issue in at least 10 characters";
-    setErrors(errs);
-    return Object.keys(errs).length === 0;
-  };
+  const filteredSubCategories = draft.catId ? subCategories.filter(sc => Number(sc.category_id) === Number(draft.catId)) : [];
+  const filteredItems = draft.subId ? items.filter(it => Number(it.sub_category_id) === Number(draft.subId)) : [];
 
   // -------------------------------------------------
   // Submit handler
   // -------------------------------------------------
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!validate()) return;
-
-    setSubmitting(true);
-    const success = await submitTicket(attachments[0] || null, ticketDate);
-    setSubmitting(false);
+    const success = await submitTicket(attachments[0] || null, ticketDate, {
+      categories,
+      subCategories,
+      items,
+    });
 
     if (success) {
       setAttachments([]);
-      setErrors({});
     }
   };
 
@@ -391,7 +381,7 @@ export default function NewTicketView() {
                 Description <span style={{ color: "var(--rd)" }}>*</span>
               </label>
               <textarea
-                rows={3}
+                rows={2}
                 value={draft.desc}
                 onChange={(e) => {
                   updateDraft("desc", e.target.value);

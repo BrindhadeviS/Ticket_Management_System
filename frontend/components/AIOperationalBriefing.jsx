@@ -9,12 +9,10 @@ import {
   Clock3,
   AlertTriangle,
   Repeat,
-  RefreshCw,
   ChevronLeft,
   ChevronRight,
   WifiOff,
   ArrowUpRight,
-  Contrast,
 } from "lucide-react";
 
 const TYPE_META = {
@@ -26,44 +24,58 @@ const TYPE_META = {
   direct: { label: "Direct", icon: ArrowUpRight },
 };
 
-export default function AIOperationalBriefing({ allTickets = [], scope = "default" }) {
-  const { me, setSel, aiBriefings, setAiBriefings } = useApp();
+const ZERO_REPEATED_METRIC_RE = /^\s*0(?:\s|$|[a-z])/i;
+const NO_REPEATED_SUMMARY_RE =
+  /\bno\s+(?:recurring|repeated)\s+(?:issues?|patterns?|tickets?|requests?)\b/i;
+const INSUFFICIENT_INSIGHT_TEXT_RE =
+  /\b(?:insufficient|not\s+enough(?:\s+(?:ticket|dated|data))?|low\s+sample|no\s+(?:recurring|repeated)\s+(?:issues?|patterns?|tickets?|requests?)|no\s+data\s+available)\b/i;
+
+export function isInsightInsufficient(item) {
+  if (!item) return true;
+  if (item.has_sufficient_data === false) return true;
+  const tag = String(item.metric_tag || "").trim();
+  const headline = String(item.headline || "").trim();
+  const summary = String(item.summary || "").trim();
+  if (item.type === "repeated" && (ZERO_REPEATED_METRIC_RE.test(tag) || tag.toLowerCase() === "none")) {
+    return true;
+  }
+  if (
+    INSUFFICIENT_INSIGHT_TEXT_RE.test(tag) ||
+    INSUFFICIENT_INSIGHT_TEXT_RE.test(headline) ||
+    INSUFFICIENT_INSIGHT_TEXT_RE.test(summary)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function getInsightTicketIds(item) {
+  if (isInsightInsufficient(item)) return [];
+  return Array.isArray(item.referenced_ticket_ids)
+    ? item.referenced_ticket_ids
+    : [];
+}
+
+export default function AIOperationalBriefing({ scope = "default" }) {
+  const { me, aiBriefings, setAiBriefings, openAskAi } = useApp();
   const userId = me?.employee_id || me?.id;
   const cacheKey = userId ? `${userId}:${scope}` : null;
   const briefing = cacheKey ? aiBriefings[cacheKey] || null : null;
 
   const [loading, setLoading] = useState(!briefing);
-  const [refreshing, setRefreshing] = useState(false);
-  const [highContrast, setHighContrast] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
 
-  const loadBriefing = useCallback(async (isManual = false) => {
+  const loadBriefing = useCallback(async () => {
     if (!cacheKey) return;
-    if (isManual) setRefreshing(true);
-    else setLoading(true);
+    setLoading(true);
 
     const data = await fetchAIBriefing(scope);
     if (data && data.success) {
       setAiBriefings((prev) => ({ ...prev, [cacheKey]: data }));
       setActiveIndex(0);
-
-      // Background pre-fetch My Dashboard briefing for non-Employee roles
-      if (scope === "default" && me?.role && me.role !== "Employee") {
-        const myKey = `${userId}:my`;
-        if (!aiBriefings[myKey]) {
-          fetchAIBriefing("my").then((myData) => {
-            if (myData && myData.success) {
-              setAiBriefings((prev) =>
-                prev[myKey] ? prev : { ...prev, [myKey]: myData }
-              );
-            }
-          });
-        }
-      }
     }
     setLoading(false);
-    setRefreshing(false);
-  }, [cacheKey, scope, userId, me?.role, aiBriefings, setAiBriefings]);
+  }, [cacheKey, scope, setAiBriefings]);
 
   useEffect(() => {
     if (!cacheKey) return;
@@ -71,12 +83,33 @@ export default function AIOperationalBriefing({ allTickets = [], scope = "defaul
       setLoading(false);
       return;
     }
-    loadBriefing(false);
+    loadBriefing();
   }, [cacheKey, briefing, loadBriefing]);
 
-  const handleOpenTicket = (ticketId) => {
+  const getPageKey = () =>
+    scope === "my" || me?.role === "Employee" ? "my_dashboard" : "all_dashboard";
+
+  const handleTicketPillClick = (e, ticketId) => {
+    e.stopPropagation();
     if (!ticketId) return;
-    setSel(String(ticketId));
+    const tid = String(ticketId).trim();
+    const promptText = `Summarize ticket ${tid}, including its issue, current status, priority, department, progress, and how long it has been waiting.`;
+    openAskAi({ page: getPageKey(), ticketId: tid, insightContext: null }, promptText);
+  };
+
+  const handleInsightClick = (item) => {
+    if (isInsightInsufficient(item)) return;
+    const typeLabel = TYPE_META[item.type]?.label || "Operational";
+    const title = String(item.headline || typeLabel).trim();
+    const promptText = `Explain ${typeLabel} insight.`;
+    const insightContext = {
+      type: item.type || "trends",
+      title,
+      metric: item.metric_tag || "",
+      summary: item.summary || "",
+      ticketIds: getInsightTicketIds(item).slice(0, 10),
+    };
+    openAskAi({ page: getPageKey(), ticketId: null, insightContext }, promptText);
   };
 
   const insights = briefing?.insights || [];
@@ -87,17 +120,16 @@ export default function AIOperationalBriefing({ allTickets = [], scope = "defaul
       <div
         className="rounded-xl border p-4 sm:p-5 animate-pulse"
         style={{
-          backgroundColor: highContrast ? "#2B2447" : "var(--sf)",
-          borderColor: highContrast ? "#443a6d" : "var(--ln)",
+          backgroundColor: "#2B2447",
+          borderColor: "#473c73",
         }}
       >
         <div className="flex items-center justify-between mb-3">
-          <div className="h-4 w-48 rounded bg-white/15" />
-          <div className="h-4 w-24 rounded bg-white/15" />
+          <div className="h-4 w-40 rounded bg-white/15" />
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-28 rounded-lg bg-white/10" />
+            <div key={i} className="h-32 rounded-xl bg-white/10" />
           ))}
         </div>
       </div>
@@ -105,17 +137,41 @@ export default function AIOperationalBriefing({ allTickets = [], scope = "defaul
   }
 
   if (!briefing || insights.length === 0) {
-    return null;
+    return (
+      <section
+        aria-label="AI Insights"
+        className="rounded-xl border p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-3"
+        style={{
+          backgroundColor: "#2B2447",
+          borderColor: "#473c73",
+          color: "#f5f3ff",
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <Sparkles size={14} className="text-[#d4cdf0]" />
+          <span className="text-xs font-medium text-[#d8d2ec]">
+            AI Insights could not be loaded right now.
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={loadBriefing}
+          className="rounded-lg border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white hover:bg-white/20 transition-colors cursor-pointer"
+        >
+          Retry
+        </button>
+      </section>
+    );
   }
 
   return (
     <section
-      aria-label="AI Operational Briefing"
-      className="rounded-xl border p-4 sm:p-5 shadow-xs transition-colors duration-200"
+      aria-label="AI Insights"
+      className="rounded-xl border p-4 sm:p-5 shadow-xs"
       style={{
-        backgroundColor: highContrast ? "#2B2447" : "var(--sf)",
-        borderColor: highContrast ? "#473c73" : "var(--ln)",
-        color: highContrast ? "#f5f3ff" : "var(--tx)",
+        backgroundColor: "#2B2447",
+        borderColor: "#473c73",
+        color: "#f5f3ff",
       }}
     >
       {/* Top Bar */}
@@ -124,178 +180,124 @@ export default function AIOperationalBriefing({ allTickets = [], scope = "defaul
           <div
             className="flex h-7 w-7 items-center justify-center rounded-lg"
             style={{
-              backgroundColor: highContrast ? "rgba(184, 169, 240, 0.18)" : "var(--pu2)",
-              color: highContrast ? "#d4cdf0" : "var(--pu)",
+              backgroundColor: "rgba(184, 169, 240, 0.18)",
+              color: "#d4cdf0",
             }}
           >
-            <Sparkles size={15} />
+            <Sparkles size={14} />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h2
-                className={`text-sm font-bold tracking-tight ${
-                  highContrast ? "text-white" : "text-black dark:text-white"
-                }`}
-              >
-                AI Operational Briefing
-              </h2>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                  isOffline
-                    ? "bg-amber-500/20 text-amber-200 border border-amber-400/30"
-                    : highContrast
-                    ? "bg-[#6D5BB8]/35 text-[#e2dbfa] border border-[#8e7ce0]/40"
-                    : "bg-[#eeeafb] text-[#6d5bb8] border border-[#d4cdf0]"
-                }`}
-              >
-                {isOffline ? (
-                  <>
-                    <WifiOff size={10} />
-                    AI reasoning offline - showing live data
-                  </>
-                ) : (
-                  <>Gemma 4 E2B · {scope === "my" ? "My Tickets" : briefing.role}</>
-                )}
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-bold tracking-tight text-white">
+              AI Insights
+            </h2>
+            {isOffline && (
+              <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                <WifiOff size={10} />
+                Live data
               </span>
-            </div>
+            )}
           </div>
         </div>
 
-        {/* Controls */}
-        <div className="flex items-center gap-1.5">
-          {insights.length > 1 && (
-            <div className="flex md:hidden items-center gap-1 mr-1">
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveIndex((prev) => (prev - 1 + insights.length) % insights.length)
-                }
-                aria-label="Previous insight"
-                className="p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <span className="text-[11px] font-mono opacity-80">
-                {activeIndex + 1}/{insights.length}
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveIndex((prev) => (prev + 1) % insights.length)}
-                aria-label="Next insight"
-                className="p-1.5 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setHighContrast((v) => !v)}
-            title={highContrast ? "Switch to Soft Lavender surface" : "Switch to Deep Plum contrast"}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold border transition-colors cursor-pointer ${
-              highContrast
-                ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
-                : "border-[var(--ln)] bg-[var(--bg)] text-[var(--tx)] hover:bg-[var(--ac2)]"
-            }`}
-          >
-            <Contrast size={12} />
-            <span className="hidden sm:inline">{highContrast ? "Plum" : "Lavender"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => loadBriefing(true)}
-            disabled={refreshing}
-            title="Refresh AI insights"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
-              highContrast
-                ? "border-white/15 bg-white/10 text-white hover:bg-white/15"
-                : "border-[var(--ln)] bg-[var(--bg)] text-[var(--tx)] hover:bg-[var(--ac2)]"
-            }`}
-          >
-            <RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
-        </div>
+        {/* Mobile Carousel Controls */}
+        {insights.length > 1 && (
+          <div className="flex md:hidden items-center gap-1">
+            <button
+              type="button"
+              onClick={() =>
+                setActiveIndex((prev) => (prev - 1 + insights.length) % insights.length)
+              }
+              aria-label="Previous insight"
+              className="p-1.5 rounded-lg text-white hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <ChevronLeft size={14} />
+            </button>
+            <span className="text-[11px] font-mono text-white/80">
+              {activeIndex + 1}/{insights.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveIndex((prev) => (prev + 1) % insights.length)}
+              aria-label="Next insight"
+              className="p-1.5 rounded-lg text-white hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Insight Cards Grid (all visible on md+, carousel on mobile) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Compact Insight Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-stretch">
         {insights.map((item, idx) => {
           const meta = TYPE_META[item.type] || TYPE_META.trends;
           const IconComponent = meta.icon;
           const isMobileActive = idx === activeIndex;
+          const isDisabled = isInsightInsufficient(item);
+          const pillIds = getInsightTicketIds(item).slice(0, 3);
 
           return (
             <div
               key={item.insight_id || idx}
+              role={isDisabled ? undefined : "button"}
+              tabIndex={isDisabled ? undefined : 0}
+              aria-disabled={isDisabled ? "true" : undefined}
+              onClick={() => !isDisabled && handleInsightClick(item)}
+              onKeyDown={(e) => {
+                if (!isDisabled && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  handleInsightClick(item);
+                }
+              }}
               className={`${
                 isMobileActive ? "flex" : "hidden md:flex"
-              } flex-col justify-between rounded-xl border p-3.5 transition-all duration-150`}
+              } h-full flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 ease-out ${
+                isDisabled
+                  ? "cursor-default opacity-65"
+                  : "cursor-pointer hover:-translate-y-0.5 hover:translate-x-0.5 hover:border-[#8e7ce0]/60 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#d4cdf0]/40"
+              }`}
               style={{
-                backgroundColor: highContrast ? "rgba(255, 255, 255, 0.06)" : "var(--bg)",
-                borderColor: highContrast ? "rgba(212, 205, 240, 0.16)" : "var(--ln)",
+                backgroundColor: "rgba(255, 255, 255, 0.06)",
+                borderColor: "rgba(212, 205, 240, 0.16)",
               }}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <span
-                    className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider ${
-                      highContrast ? "text-[#c7bce8]" : "text-[var(--pu)]"
-                    }`}
-                  >
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#c7bce8]">
                     <IconComponent size={12} />
                     {meta.label}
                   </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold font-mono ${
-                      highContrast
-                        ? "bg-[#6D5BB8]/45 text-white border border-[#9d8ee0]/35"
-                        : "bg-[var(--pu2)] text-[var(--pu)]"
-                    }`}
-                  >
+                  <span className="rounded-md px-2 py-0.5 text-[10px] font-bold font-mono bg-[#6D5BB8]/45 text-white border border-[#9d8ee0]/35">
                     {item.metric_tag}
                   </span>
                 </div>
 
-                <h3
-                  className={`text-xs sm:text-sm font-bold leading-snug mb-1.5 ${
-                    highContrast ? "text-white" : "text-black dark:text-white"
-                  }`}
-                >
+                <h3 className="text-xs sm:text-[13px] font-bold leading-snug text-white">
                   {item.headline}
                 </h3>
-                <p
-                  className={`text-xs leading-relaxed ${
-                    highContrast ? "text-[#d8d2ec]" : "text-[var(--mu)]"
-                  }`}
-                >
-                  {item.summary}
+                <p className="text-xs leading-relaxed text-[#d8d2ec]">
+                  {isDisabled
+                    ? "Not enough ticket data to generate this insight."
+                    : item.summary}
                 </p>
               </div>
 
-              {item.has_sufficient_data !== false &&
-                Array.isArray(item.referenced_ticket_ids) &&
-                item.referenced_ticket_ids.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-white/10">
-                    {item.referenced_ticket_ids.slice(0, 3).map((tid) => (
-                      <button
-                        key={tid}
-                        type="button"
-                        onClick={() => handleOpenTicket(tid)}
-                        className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
-                          highContrast
-                            ? "bg-white/10 text-white hover:bg-[#6D5BB8]"
-                            : "bg-[var(--sf)] text-[var(--pu)] border border-[var(--ln)] hover:bg-[var(--pu2)]"
-                        }`}
-                      >
-                        {tid}
-                        <ArrowUpRight size={10} />
-                      </button>
-                    ))}
-                  </div>
-                )}
+              {/* Supporting Ticket Pills */}
+              {!isDisabled && pillIds.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 mt-2.5 pt-2 border-t border-white/10">
+                  {pillIds.map((tid) => (
+                    <button
+                      key={tid}
+                      type="button"
+                      onClick={(e) => handleTicketPillClick(e, tid)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-mono font-semibold transition-colors cursor-pointer bg-white/10 text-white hover:bg-[#6D5BB8]"
+                    >
+                      {tid}
+                      <ArrowUpRight size={10} />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

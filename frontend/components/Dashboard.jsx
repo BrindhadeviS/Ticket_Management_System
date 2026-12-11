@@ -469,16 +469,33 @@ function StatusDonutChart({ donutData, compact = false, className = "" }) {
 }
 
 // Category counts chart component
-function CategoryChart({ categoryCounts, maxCat, className = "" }) {
+function CategoryChart({
+  categoryCounts,
+  maxCat,
+  className = "",
+  showInactive = false,
+  onToggleInactive,
+}) {
   return (
     <div
       className={`rounded-xl border p-5 shadow-xs flex flex-col h-full max-h-[380px] ${className}`}
       style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
     >
-      <div className="border-b pb-2.5 mb-3" style={{ borderColor: "var(--ln)" }}>
+      <div className="border-b pb-2.5 mb-3 flex items-center justify-between gap-2" style={{ borderColor: "var(--ln)" }}>
         <h2 className="text-sm font-bold text-black dark:text-white">
           Tickets by Category
         </h2>
+        {typeof onToggleInactive === "function" && (
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showInactive}
+              onChange={(e) => onToggleInactive(e.target.checked)}
+              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+            />
+            Inactive
+          </label>
+        )}
       </div>
 
       {categoryCounts.length === 0 ? (
@@ -491,10 +508,13 @@ function CategoryChart({ categoryCounts, maxCat, className = "" }) {
       ) : (
         <div className="flex-1 overflow-y-auto hidden-scroll space-y-3 py-1">
           {categoryCounts.map((c) => (
-            <div key={c.category} className="group">
+            <div key={c.category} className={`group ${c.inactive ? "opacity-65" : ""}`}>
               <div className="flex justify-between text-xs mb-1">
                 <span className="font-semibold text-black dark:text-white">
                   {c.category}
+                  {c.inactive && (
+                    <span className="ml-1.5 text-[10px] font-medium text-slate-400">(Inactive)</span>
+                  )}
                 </span>
                 <b className="font-mono text-black dark:text-white">{c.count}</b>
               </div>
@@ -920,19 +940,33 @@ export default function Dashboard({ mode = "all" }) {
     return { critical, high, medium, low, total };
   }, [isScopeMy, myTickets, allTickets]);
 
+  const [showInactiveCategories, setShowInactiveCategories] = useState(false);
+  const [showInactiveDepartments, setShowInactiveDepartments] = useState(false);
+
   // Category counts fetched dynamically from DB (categoryList / dbSummary)
   const categoryCounts = useMemo(() => {
     const map = {};
+    const inactiveSet = new Set();
 
-    // 1. Initialize map with all active categories from DB
-    if (categoryList && categoryList.length > 0) {
+    if (dbSummary?.byCategory?.length) {
+      dbSummary.byCategory.forEach((c) => {
+        if (c.category && c.active === false) {
+          inactiveSet.add(c.category.trim().toLowerCase());
+        }
+      });
+    }
+
+    // 1. Initialize map with active (and optionally inactive) categories from DB
+    if (dbSummary?.byCategory?.length) {
+      dbSummary.byCategory.forEach((c) => {
+        if (!c.category) return;
+        if (c.active === false && !showInactiveCategories) return;
+        map[c.category] = 0;
+      });
+    } else if (categoryList && categoryList.length > 0) {
       categoryList.forEach((c) => {
         const name = typeof c === "string" ? c : c.name;
         if (name) map[name] = 0;
-      });
-    } else if (dbSummary?.byCategory?.length) {
-      dbSummary.byCategory.forEach((c) => {
-        if (c.category) map[c.category] = 0;
       });
     } else {
       [
@@ -951,18 +985,34 @@ export default function Dashboard({ mode = "all" }) {
     const list = isScopeMy ? myTickets : allTickets;
     list.forEach((t) => {
       const cat = t.cat ? t.cat.split(" › ")[0] : "General";
+      if (!showInactiveCategories && inactiveSet.has(cat.trim().toLowerCase())) {
+        return;
+      }
       map[cat] = (map[cat] || 0) + 1;
     });
 
     return Object.entries(map)
-      .map(([category, count]) => ({ category, count }))
+      .map(([category, count]) => ({
+        category,
+        count,
+        inactive: inactiveSet.has(category.trim().toLowerCase()),
+      }))
       .sort((a, b) => b.count - a.count);
-  }, [categoryList, dbSummary, isScopeMy, myTickets, allTickets]);
+  }, [categoryList, dbSummary, isScopeMy, myTickets, allTickets, showInactiveCategories]);
 
   const maxCat = Math.max(1, ...categoryCounts.map((c) => c.count));
 
   // Department counts with per-status breakdown directly from DB departments table
   const deptCounts = useMemo(() => {
+    const inactiveDeptSet = new Set();
+    if (dbSummary?.byDepartment?.length) {
+      dbSummary.byDepartment.forEach((item) => {
+        if (item.department && item.active === false) {
+          inactiveDeptSet.add(item.department.trim().toLowerCase());
+        }
+      });
+    }
+
     // For Approvers and non-Admins, build department breakdown directly from their scoped tickets
     if (role !== "Admin") {
       const list = isScopeMy ? myTickets : allTickets;
@@ -971,6 +1021,9 @@ export default function Dashboard({ mode = "all" }) {
       const deptMap = {};
       list.forEach((t) => {
         const dept = t.creator_dept || t.byDept || t.department || "Other";
+        if (!showInactiveDepartments && inactiveDeptSet.has(dept.trim().toLowerCase())) {
+          return;
+        }
         const status = t.status || "Open";
         if (!deptMap[dept]) {
           deptMap[dept] = { total: 0, statuses: {} };
@@ -980,14 +1033,19 @@ export default function Dashboard({ mode = "all" }) {
       });
 
       const listResult = Object.entries(deptMap)
-        .map(([dept, data]) => ({ dept, total: data.total, statuses: data.statuses }))
+        .map(([dept, data]) => ({
+          dept,
+          total: data.total,
+          statuses: data.statuses,
+          inactive: inactiveDeptSet.has(dept.trim().toLowerCase()),
+        }))
         .sort((a, b) => b.total - a.total);
 
       const max = Math.max(1, ...listResult.map((x) => x.total));
       return { list: listResult, max };
     }
 
-    // For Admin: use backend aggregated data for department totals and per‑status counts
+    // For Admin: use backend aggregated data for department totals and per-status counts
     const deptMap = {};
 
     // Seed all active departments from AppContext (fetched from DB /api/departments)
@@ -1002,14 +1060,16 @@ export default function Dashboard({ mode = "all" }) {
     if (dbSummary?.byDepartment?.length) {
       dbSummary.byDepartment.forEach((item) => {
         const dept = item.department || "Other";
+        if (item.active === false && !showInactiveDepartments) return;
         deptMap[dept] = { total: Number(item.count || 0), statuses: {} };
       });
     }
 
-    // Merge per‑status breakdown (deptStatus) into the map
+    // Merge per-status breakdown (deptStatus) into the map
     if (dbSummary?.deptStatus) {
       dbSummary.deptStatus.forEach((item) => {
         const dept = item.department || "Other";
+        if (!showInactiveDepartments && inactiveDeptSet.has(dept.trim().toLowerCase())) return;
         const status = item.status;
         const count = Number(item.count || 0);
         if (!deptMap[dept]) {
@@ -1020,12 +1080,17 @@ export default function Dashboard({ mode = "all" }) {
     }
 
     const list = Object.entries(deptMap)
-      .map(([dept, data]) => ({ dept, total: data.total, statuses: data.statuses }))
+      .map(([dept, data]) => ({
+        dept,
+        total: data.total,
+        statuses: data.statuses,
+        inactive: inactiveDeptSet.has(dept.trim().toLowerCase()),
+      }))
       .sort((a, b) => b.total - a.total);
 
     const max = Math.max(1, ...list.map((x) => x.total));
     return { list, max };
-  }, [role, isScopeMy, myTickets, allTickets, dbSummary, appDepartments]);
+  }, [role, isScopeMy, myTickets, allTickets, dbSummary, appDepartments, showInactiveDepartments]);
 
   // Status donut calculation matching mockup donut()
   const donutData = useMemo(() => {
@@ -1324,9 +1389,20 @@ export default function Dashboard({ mode = "all" }) {
               className="rounded-xl border p-5 shadow-xs flex-1 flex flex-col h-full min-h-0"
               style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
             >
-              <h2 className="text-sm font-bold text-black dark:text-white pb-2.5 border-b mb-3" style={{ borderColor: "var(--ln)" }}>
-                Tickets by Category
-              </h2>
+              <div className="pb-2.5 border-b mb-3 flex items-center justify-between gap-2" style={{ borderColor: "var(--ln)" }}>
+                <h2 className="text-sm font-bold text-black dark:text-white">
+                  Tickets by Category
+                </h2>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showInactiveCategories}
+                    onChange={(e) => setShowInactiveCategories(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+                  />
+                  Inactive
+                </label>
+              </div>
 
               {categoryCounts.length === 0 ? (
                 <EmptyState
@@ -1338,10 +1414,13 @@ export default function Dashboard({ mode = "all" }) {
               ) : (
                 <div className="flex-1 flex flex-col space-y-3 py-1 overflow-y-auto hidden-scroll min-h-0">
                   {categoryCounts.map((c) => (
-                    <div key={c.category} className="group">
+                    <div key={c.category} className={`group ${c.inactive ? "opacity-65" : ""}`}>
                       <div className="flex justify-between text-xs mb-1">
                         <span className="font-semibold text-black dark:text-white">
                           {c.category}
+                          {c.inactive && (
+                            <span className="ml-1.5 text-[10px] font-medium text-slate-400">(Inactive)</span>
+                          )}
                         </span>
                         <b className="font-mono text-black dark:text-white">{c.count}</b>
                       </div>
@@ -1370,7 +1449,12 @@ export default function Dashboard({ mode = "all" }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch lg:max-h-[380px]">
             {/* Category chart — col-span-8 to match ticket table width */}
             <div className="lg:col-span-7 ">
-              <CategoryChart categoryCounts={categoryCounts} maxCat={maxCat} />
+              <CategoryChart
+                categoryCounts={categoryCounts}
+                maxCat={maxCat}
+                showInactive={showInactiveCategories}
+                onToggleInactive={setShowInactiveCategories}
+              />
             </div>
             {/* Priority half-circle — col-span-4 (slightly wider) */}
             <div className="lg:col-span-5">
@@ -1388,10 +1472,19 @@ export default function Dashboard({ mode = "all" }) {
               className="rounded-xl border p-5 shadow-xs flex flex-col justify-between"
               style={{ backgroundColor: "var(--sf)", borderColor: "var(--ln)" }}
             >
-              <div className="border-b pb-2 mb-3" style={{ borderColor: "var(--ln)" }}>
+              <div className="border-b pb-2 mb-3 flex items-center justify-between gap-2" style={{ borderColor: "var(--ln)" }}>
                 <h2 className="text-sm font-bold text-black dark:text-white">
                   Tickets by Department
                 </h2>
+                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showInactiveDepartments}
+                    onChange={(e) => setShowInactiveDepartments(e.target.checked)}
+                    className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+                  />
+                  Inactive
+                </label>
               </div>
 
               {deptCounts.list.length === 0 ? (
@@ -1403,10 +1496,15 @@ export default function Dashboard({ mode = "all" }) {
                 />
               ) : (
                 <div className="space-y-3 py-1 flex-1 flex flex-col overflow-y-auto hidden-scroll max-h-[260px]">
-                  {deptCounts.list.map(({ dept, total, statuses }) => (
-                    <div key={dept} className="dp">
+                  {deptCounts.list.map(({ dept, total, statuses, inactive }) => (
+                    <div key={dept} className={`dp ${inactive ? "opacity-65" : ""}`}>
                       <div className="flex justify-between text-xs mb-1">
-                        <span className="font-semibold text-black dark:text-white">{dept}</span>
+                        <span className="font-semibold text-black dark:text-white">
+                          {dept}
+                          {inactive && (
+                            <span className="ml-1.5 text-[10px] font-medium text-slate-400">(Inactive)</span>
+                          )}
+                        </span>
                         <b className="font-mono text-black dark:text-white">{total}</b>
                       </div>
                       {/* Outer container sized relative to max department total */}
